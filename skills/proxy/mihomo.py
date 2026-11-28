@@ -612,9 +612,10 @@ def cmd_mode(core, mode):
 
 
 def cmd_reload(core, discovered, path):
-    target = path or discovered.get("config")
-    if not target:
-        raise CoreError("no config path known; pass one explicitly")
+    # A core this skill did not start leaves `config` unset in the saved cache, and the
+    # core itself does not report where its configuration lives -- so the skill's own
+    # layout is the last resort rather than a refusal.
+    target = path or discovered.get("config") or CORE_CONFIG_PATH
     if not os.path.exists(target):
         raise CoreError("no such file: %s" % target)
     core.reload(target)
