@@ -1,0 +1,165 @@
+"""A topic's index: sqlite, so every question is a lookup and never a scan.
+
+Contract: `works` is one row per paper this topic has ever seen, keyed by the arXiv id
+without its version, so a re-submission is the same row. `edges` is what one paper's
+reference list said, including the entries no paper could be found for — an entry that
+resolved to nothing is still evidence of what the field cites.
+
+# Invariant
+
+`in_degree` is written when an edge lands, never computed by counting: the whole point
+of the index is that "how much this field cites it" is one column read.
+"""
+
+import json
+import os
+import sqlite3
+import time
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS works(
+         arxiv_id   TEXT PRIMARY KEY,
+         title      TEXT NOT NULL DEFAULT '',
+         published  TEXT NOT NULL DEFAULT '',
+         status     TEXT NOT NULL DEFAULT 'queued',
+         tier       TEXT NOT NULL DEFAULT '',
+         path       TEXT NOT NULL DEFAULT '',
+         in_degree  INTEGER NOT NULL DEFAULT 0,
+         digest     TEXT NOT NULL DEFAULT '',
+         first_seen INTEGER NOT NULL DEFAULT 0,
+         fetched_at INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS edges(
+         citing  TEXT NOT NULL,
+         cited   TEXT NOT NULL,
+         title   TEXT NOT NULL DEFAULT '',
+         venue   TEXT NOT NULL DEFAULT '',
+         year    TEXT NOT NULL DEFAULT '',
+         context TEXT NOT NULL DEFAULT '',
+         PRIMARY KEY(citing, cited))""",
+    "CREATE INDEX IF NOT EXISTS edges_cited ON edges(cited)",
+    "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')",
+)
+
+#: The statuses a row may hold, and what each one means for the next call.
+QUEUED = "queued"
+FETCHED = "fetched"
+DIGESTED = "digested"
+UNRESOLVED = "unresolved"
+PDF_ONLY = "pdf_only"
+
+
+def connect(topic, directory):
+    """The index of one topic, created where it does not exist yet."""
+    os.makedirs(directory, exist_ok=True)
+    connection = sqlite3.connect(os.path.join(directory, "index.db"), timeout=30.0)
+    connection.row_factory = sqlite3.Row
+    for statement in SCHEMA:
+        connection.execute(statement)
+    connection.commit()
+    return connection
+
+
+def work(connection, arxiv_id):
+    """One row, or None."""
+    found = connection.execute(
+        "SELECT * FROM works WHERE arxiv_id = ?", (arxiv_id,)
+    ).fetchone()
+    return None if found is None else dict(found)
+
+
+def upsert(connection, arxiv_id, title="", published="", status=QUEUED):
+    """Add a paper this index has not seen, and leave a row it has seen alone.
+
+    # Invariant
+
+    A row that exists keeps its status and its degree: a paper found again by a second
+    query is the same paper, and re-queueing it would read what was already read.
+    """
+    now = int(time.time())
+    connection.execute(
+        """INSERT INTO works(arxiv_id, title, published, status, first_seen)
+           VALUES(?, ?, ?, ?, ?)
+           ON CONFLICT(arxiv_id) DO UPDATE SET
+             title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE works.title END,
+             published = CASE WHEN excluded.published <> ''
+                              THEN excluded.published ELSE works.published END""",
+        (arxiv_id, title or "", published or "", status, now),
+    )
+    connection.commit()
+    return work(connection, arxiv_id)
+
+
+def set_status(connection, arxiv_id, status, tier="", path=""):
+    """Move a row along, with what the move produced."""
+    connection.execute(
+        """UPDATE works SET status = ?, tier = ?, path = ?, fetched_at = ?
+           WHERE arxiv_id = ?""",
+        (status, tier or "", path or "", int(time.time()), arxiv_id),
+    )
+    connection.commit()
+
+
+def set_digest(connection, arxiv_id, fields):
+    """Store a digest as one JSON object and call the row read."""
+    connection.execute(
+        "UPDATE works SET digest = ?, status = ? WHERE arxiv_id = ?",
+        (json.dumps(fields, ensure_ascii=False), DIGESTED, arxiv_id),
+    )
+    connection.commit()
+
+
+def add_edge(connection, citing, cited, title="", venue="", year="", context=""):
+    """One reference, and the degree it adds.
+
+    # Invariant
+
+    A repeated edge adds nothing: a paper that cites the same work in three sentences is
+    still one citation, and the first sentence that named it stays the recorded context.
+    """
+    landed = connection.execute(
+        """INSERT OR IGNORE INTO edges(citing, cited, title, venue, year, context)
+           VALUES(?, ?, ?, ?, ?, ?)""",
+        (citing, cited, title or "", venue or "", year or "", context or ""),
+    )
+    if landed.rowcount:
+        connection.execute(
+            "UPDATE works SET in_degree = in_degree + 1 WHERE arxiv_id = ?", (cited,)
+        )
+    connection.commit()
+    return bool(landed.rowcount)
+
+
+def pending(connection, limit=20):
+    """The papers this topic still owes a reading, most-cited-in-the-field first."""
+    rows = connection.execute(
+        """SELECT * FROM works WHERE status IN (?, ?)
+           ORDER BY in_degree DESC, published DESC LIMIT ?""",
+        (QUEUED, FETCHED, int(limit)),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def counted(connection):
+    """How many rows hold each status, as a plain mapping."""
+    counts = {}
+    for row in connection.execute(
+        "SELECT status, COUNT(*) AS n FROM works GROUP BY status"
+    ):
+        counts[row["status"]] = row["n"]
+    return counts
+
+
+def meta_get(connection, key, default=""):
+    """One stored fact about this topic, such as when it was last asked."""
+    row = connection.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return default if row is None else row["value"]
+
+
+def meta_set(connection, key, value):
+    """Store one fact about this topic."""
+    connection.execute(
+        """INSERT INTO meta(key, value) VALUES(?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (key, str(value)),
+    )
+    connection.commit()
