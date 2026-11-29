@@ -141,14 +141,16 @@ def _multiplier(name):
     return int(found.group(1)) if found else 1
 
 
-def _cheapest_first(pairs):
-    """Cheapest multiplier first, fastest within it.
+def _fastest_first(pairs):
+    """Order candidates by measured latency.
 
-    Two nodes of the same country routinely differ by fifty milliseconds and by twice
-    the quota. Ranking by latency alone spends the quota for a difference nobody can
-    feel, so cost is the outer key and latency breaks the tie.
+    Neither the vendor's traffic multiplier nor its tags predict throughput: of the
+    nodes measured here a 3x node carried 12 KB/s and another 3x node 731 KB/s, and
+    the cheapest carried 22 KB/s. Latency is the only thing actually measured, so it
+    is the only thing this orders by -- and when speed is what matters, measure it
+    (`bench` with throughput) rather than read it off a name.
     """
-    return sorted(pairs, key=lambda pair: (_multiplier(pair[0]), pair[1]))
+    return sorted(pairs, key=lambda pair: pair[1])
 
 
 def _leaves(core):
@@ -198,8 +200,8 @@ def _move_to_live(core, group, current, settings):
             return _flag(name) == declared or declared in name
         return bool(fallback) and _flag(name) == fallback
 
-    ordered = _cheapest_first([pair for pair in candidates if wanted(pair[0])])
-    ordered += _cheapest_first([pair for pair in candidates if not wanted(pair[0])])
+    ordered = _fastest_first([pair for pair in candidates if wanted(pair[0])])
+    ordered += _fastest_first([pair for pair in candidates if not wanted(pair[0])])
     for name, _ in ordered[: int(settings["guard"]["alternatives"])]:
         ms = _patient(core, name, settings)
         if ms is None:
@@ -715,7 +717,7 @@ def global_to(country=None):
         )
 
     ranked = _rank(core, "GLOBAL", settings)
-    matching = _cheapest_first(
+    matching = _fastest_first(
         [pair for pair in ranked if _flag(pair[0]) == wanted or wanted in pair[0]]
     )
     if not matching:

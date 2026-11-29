@@ -404,8 +404,9 @@ exit note         icanhazip.com follows a different rule, so that address says n
   `config.yaml` 里的 `mode`（重启第一秒就用对），以及运行中的选中项。少写一份，这台机器就会
   "内存里是全局、盘上是 rule"——然后下次 reload 静默回滚。
 
-候选排序是**先倍率、再延迟**：同一国家的节点常常差 50ms、差两倍流量，只按延迟排就是
-拿额度买一个感觉不出来的差别。
+候选排序只按**实测延迟**，不按倍率也不按标签：同一次实测里，同是 3x 的两颗节点一颗 12 KB/s、
+一颗 731 KB/s，而最便宜的 1x 只有 22 KB/s —— 名称和价格都不预测带宽。要速度就实测
+（`bench` 的 throughput），别从名字上读。
 
 ## 实现上几个不显然的决定
 
