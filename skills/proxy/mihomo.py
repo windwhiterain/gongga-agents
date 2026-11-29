@@ -663,18 +663,25 @@ def main(argv):
     p.add_argument("groups", nargs="*")
     p = sub.add_parser("refresh-nodes", help="re-fetch the node list, keeping this machine's rules")
     p.add_argument("--apply", action="store_true")
+    p = sub.add_parser("global-to", help="run everything through one live node of one country")
+    p.add_argument("country", nargs="?", help="a flag or a word from the node name")
+    sub.add_parser("back-to-rules", help="return to rule mode and drop the country pin")
 
     args = parser.parse_args(argv)
     if not args.cmd:
         parser.print_help()
         return 0
 
-    if args.cmd in ("triage", "watchdog", "refresh-nodes"):
+    if args.cmd in ("triage", "watchdog", "refresh-nodes", "global-to", "back-to-rules"):
         import guard  # the half that keeps a node alive; imports mihomo, so it is late
         if args.cmd == "triage":
             return guard.triage(host=args.host, group=args.group)
         if args.cmd == "watchdog":
             return guard.watchdog(groups=args.groups or None)
+        if args.cmd == "global-to":
+            return guard.global_to(country=args.country)
+        if args.cmd == "back-to-rules":
+            return guard.back_to_rules()
         return guard.refresh_nodes(apply=args.apply)
 
     discovered = discover(args.controller, args.secret)

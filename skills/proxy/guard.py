@@ -135,6 +135,22 @@ def _flag(name):
     return found.group(1) if found else ""
 
 
+def _multiplier(name):
+    """The traffic multiplier a vendor writes into the node name; 1 when it is silent."""
+    found = re.search(r"\|\s*(\d+)x\s*$", name or "")
+    return int(found.group(1)) if found else 1
+
+
+def _cheapest_first(pairs):
+    """Cheapest multiplier first, fastest within it.
+
+    Two nodes of the same country routinely differ by fifty milliseconds and by twice
+    the quota. Ranking by latency alone spends the quota for a difference nobody can
+    feel, so cost is the outer key and latency breaks the tie.
+    """
+    return sorted(pairs, key=lambda pair: (_multiplier(pair[0]), pair[1]))
+
+
 def _leaves(core):
     proxies = core.proxies() or {}
     return {
@@ -182,8 +198,8 @@ def _move_to_live(core, group, current, settings):
             return _flag(name) == declared or declared in name
         return bool(fallback) and _flag(name) == fallback
 
-    ordered = [pair for pair in candidates if wanted(pair[0])]
-    ordered += [pair for pair in candidates if not wanted(pair[0])]
+    ordered = _cheapest_first([pair for pair in candidates if wanted(pair[0])])
+    ordered += _cheapest_first([pair for pair in candidates if not wanted(pair[0])])
     for name, _ in ordered[: int(settings["guard"]["alternatives"])]:
         ms = _patient(core, name, settings)
         if ms is None:
@@ -631,4 +647,129 @@ def refresh_nodes(apply=False):
     if not survives:
         mihomo.out("selection   gone; the core resolved the group itself -- run triage and pick one")
     mihomo.out("done        run: triage()")
+    return 0
+
+
+# --- switching what the machine does -------------------------------------------
+
+
+def _write_mode_file(settings, mode):
+    """Declare the mode where the follow watcher reads it.
+
+    A mode set through the API alone is undone by the next reload or restart, so the
+    declaration is the half that survives.
+    """
+    path = _path(settings["refresh"]["mode_file"])
+    if not path:
+        raise mihomo.CoreError(
+            "no [refresh].mode_file in local.toml; nothing would keep this mode"
+        )
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(mode + "\n")
+
+
+def _write_country(country):
+    """Set [guard].prefer_country in the local file, leaving every other line alone."""
+    if not os.path.exists(LOCAL_CONFIG_PATH):
+        raise mihomo.CoreError("no local file at %s" % LOCAL_CONFIG_PATH)
+    with open(LOCAL_CONFIG_PATH, encoding="utf-8") as handle:
+        text = handle.read()
+    line = 'prefer_country = "%s"' % country
+    if re.search(r"^prefer_country\s*=.*$", text, re.M):
+        text = re.sub(r"^prefer_country\s*=.*$", line, text, count=1, flags=re.M)
+    elif re.search(r"^\[guard\]\s*$", text, re.M):
+        text = re.sub(r"^\[guard\]\s*$", "[guard]\n" + line, text, count=1, flags=re.M)
+    else:
+        text = text.rstrip("\n") + "\n\n[guard]\n" + line + "\n"
+    with open(LOCAL_CONFIG_PATH, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def _write_config_mode(mode):
+    """Write the mode the core starts from. Returns the value it replaced, or None."""
+    with open(mihomo.CORE_CONFIG_PATH, encoding="utf-8") as handle:
+        text = handle.read()
+    found = re.search(r"^mode:\s*(\S+)", text, re.M)
+    if found and found.group(1).lower() == mode.lower():
+        return None
+    text = re.sub(r"^mode:\s*\S+$", "mode: " + mode, text, count=1, flags=re.M)
+    with open(mihomo.CORE_CONFIG_PATH, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return found.group(1) if found else "(none)"
+
+
+def global_to(country=None):
+    """Run everything through one live node of one country, and make it stick.
+
+    Four things have to agree or the switch quietly comes apart: the mode file the
+    follow watcher enforces, the country the watchdog keeps, the mode the core starts
+    from, and the selection itself. Written one at a time, a machine ends up global in
+    memory and rule on disk.
+    """
+    settings = _settings()
+    _, core = _core()
+    wanted = (country or settings["guard"].get("prefer_country") or "").strip()
+    if not wanted:
+        raise mihomo.CoreError(
+            "no country given; pass one, or set [guard].prefer_country in local.toml"
+        )
+
+    ranked = _rank(core, "GLOBAL", settings)
+    matching = _cheapest_first(
+        [pair for pair in ranked if _flag(pair[0]) == wanted or wanted in pair[0]]
+    )
+    if not matching:
+        live = sorted({_flag(name) for name, _ in ranked if _flag(name)})
+        raise mihomo.CoreError(
+            "no live node for %s; countries that answered: %s" % (wanted, " ".join(live) or "none")
+        )
+
+    pick = None
+    for name, _ in matching[: int(settings["guard"]["alternatives"])]:
+        ms = _patient(core, name, settings)
+        if ms is not None:
+            pick = (name, ms)
+            break
+    if pick is None:
+        raise mihomo.CoreError(
+            "every %s node that answered the scan failed its own probe" % wanted
+        )
+
+    before = str((core.configs() or {}).get("mode") or "?")
+    _write_mode_file(settings, "global")
+    _write_country(wanted)
+    core.set_mode("global")
+    core.select("GLOBAL", pick[0])
+    was = _write_config_mode("global")
+
+    mihomo.out("country     %s" % wanted)
+    mihomo.out("node        %s  (%dms, %dx)" % (pick[0], pick[1], _multiplier(pick[0])))
+    mihomo.out("mode        %s -> global   (declared in the mode file, enforced by the watcher)" % before)
+    if was is not None:
+        mihomo.out("config.yaml %s -> global   (a restart now comes up already global)" % was)
+    mihomo.out(
+        "watchdog    keep %s; a dead node is replaced by another %s one, not by whatever is fastest"
+        % (wanted, wanted)
+    )
+    return 0
+
+
+def back_to_rules():
+    """Return to rule mode and drop the country pin.
+
+    The pin is dropped with it on purpose: in rule mode the watched groups route by
+    the rule set, and a country pin left behind would drag them somewhere else the
+    first time one of them fails.
+    """
+    settings = _settings()
+    _, core = _core()
+    before = str((core.configs() or {}).get("mode") or "?")
+    _write_mode_file(settings, "rule")
+    _write_country("")
+    core.set_mode("rule")
+    was = _write_config_mode("Rule")
+    mihomo.out("mode        %s -> rule" % before)
+    if was is not None:
+        mihomo.out("config.yaml %s -> Rule" % was)
+    mihomo.out("watchdog    country pin cleared; groups now move to whatever is closest")
     return 0

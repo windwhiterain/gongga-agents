@@ -16,6 +16,7 @@ The core half talks to a running mihomo through its API:
 Keeping a node alive, and keeping the node list fresh:
 
     triage(host=None, group=None)  watchdog(groups=None)  refresh_nodes(apply=False)
+    global_to(country=None)  back_to_rules()
 
 The implementation is the modules beside this file -- `proxy.py` for routing,
 `corectl.py` for owning a core, `mihomo.py` for driving one. Every function here
@@ -236,3 +237,23 @@ def refresh_nodes(apply: bool = False):
     up, swaps, reloads, and restores the old file if the core refuses the new one.
     """
     return _funnel(lambda: guard.refresh_nodes(apply=apply))
+
+
+def global_to(country=None):
+    """Run everything through one live node of one country, and make it stick.
+
+    Four things have to agree or the switch comes apart later: the mode file the
+    follow watcher enforces, the country the watchdog keeps, the mode the core starts
+    from, and the selection itself. Without a country, `[guard].prefer_country` is
+    used; without that either, the call is refused rather than guessed.
+    """
+    return _funnel(lambda: guard.global_to(country=country))
+
+
+def back_to_rules():
+    """Return to rule mode and drop the country pin.
+
+    The pin goes with it on purpose: left behind, it would drag the watched groups
+    out of the rule set the first time one of them failed.
+    """
+    return _funnel(lambda: guard.back_to_rules())

@@ -384,6 +384,8 @@ exit note         icanhazip.com follows a different rule, so that address says n
 | `triage(host, group)` | 哪一层坏了：节点层，还是它后面的 host。节点层没答时，host 超时说明不了任何事 |
 | `watchdog(groups)` | 跑一遍：把盯着的组从死节点或通知条目上挪开。只发一次切换，不碰配置文件 |
 | `refresh_nodes(apply)` | 重新拉订阅并换掉节点表，**本机规则原样保留**；`apply=false` 只演算不落盘 |
+| `global_to(country)` | 全局模式 + 一颗该国活节点，四处声明一起写；倍率优先于延迟 |
+| `back_to_rules()` | 回 rule，并**清掉国家偏好**（留着会把白名单组拖去外国） |
 
 ## 保活与刷新：本机的值在 `local.toml`
 
@@ -398,6 +400,12 @@ exit note         icanhazip.com follows a different rule, so that address says n
 - `refresh_nodes` 只从 provider 取 `proxies` 和 `proxy-groups`；`rules` **永远是本机的**。
   它带着这台机器自己的决定（哪个 host 走直连、哪个走节点），订阅复制不出来。换完之后
   `triage` 会报 `intent` 一行，告诉你那些决定还在不在。
+- `global_to` 一次写四份：`mihomo-mode`（watcher 认它）、`local.toml` 的 `prefer_country`、
+  `config.yaml` 里的 `mode`（重启第一秒就用对），以及运行中的选中项。少写一份，这台机器就会
+  "内存里是全局、盘上是 rule"——然后下次 reload 静默回滚。
+
+候选排序是**先倍率、再延迟**：同一国家的节点常常差 50ms、差两倍流量，只按延迟排就是
+拿额度买一个感觉不出来的差别。
 
 ## 实现上几个不显然的决定
 
