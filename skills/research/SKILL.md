@@ -43,7 +43,7 @@ digest(topic, id, …)  模型���完 paper.md 之后写
 survey(topic)         → <topic>/survey-material.md，然后由模型写散文
 ```
 
-周期由服务端驱动，不由这个 skill 驱动：`schedule` 建一个定时任务，到点 `send_message` 起一个回合；
+周期由服务端驱动，不由这个 skill 驱动：`set_schedule` 建一个定时任务，到点 `send_message` 起一个回合；
 或者一个 `goal` 加 `wait`。skill 只回答"该不该跑"和"跑什么"。
 
 ## 数据在哪
@@ -96,6 +96,9 @@ categories = ["cs.RO"]
 ## 限制，写在这里免得当成 bug
 
 - **每次调用 120 秒**：所以 `read` 只读一篇、`resolve` 一次只查几条。不要试图一次读完一批。
+- **一次调用要 5–30 秒，别把它当瞬时的**：经 `exec` 调这些函数时给足 `wait`（毫秒，例如 `30000`），
+  否则先拿回的是一个空 `output` 和 `exit: null`，真答案稍后作为后续消息到达。那不是失败，重读一次
+  同一个 channel 就拿到了。
 - **arXiv 3 秒礼貌间隔**：跨进程记在 `.pacing`，所以连续调用之间也会等。
 - **PDF-only 投稿读不到正文**：`status=pdf_only`，`read` 会明说。要真读 PDF 得单独接 OCR 那一级，
   现在没做——不要假装读到了。
