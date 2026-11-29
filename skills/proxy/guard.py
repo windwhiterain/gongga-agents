@@ -181,7 +181,7 @@ def _throughput(core, name, settings):
         ["curl", "-s", "-o", os.devnull, "--max-time", str(seconds),
          "-x", "http://127.0.0.1:%d" % _mixed_port(),
          "-w", "%{speed_download}", settings["guard"]["speed_url"]],
-        capture_output=True, text=True,
+        capture_output=True, text=True, **mihomo.console_free()
     )
     try:
         return int(float(result.stdout.strip() or 0))
@@ -469,7 +469,7 @@ def _download(link, settings):
     result = subprocess.run(
         ["curl", "--silent", "--show-error", "--location", "--fail", "--noproxy", "*",
          "--max-time", "60", "--user-agent", settings["refresh"]["user_agent"], link],
-        capture_output=True, text=True, encoding="utf-8",
+        capture_output=True, text=True, encoding="utf-8", **mihomo.console_free()
     )
     if result.returncode != 0:
         raise mihomo.CoreError("could not download the subscription: %s" % (result.stderr or "").strip())

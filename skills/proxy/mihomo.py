@@ -57,6 +57,26 @@ class CoreError(Exception):
     pass
 
 
+def console_free():
+    """How a program this skill starts keeps its console off somebody's desktop.
+
+    # Invariant
+
+    A Windows program that has no console of its own gives every console program it
+    starts a **new visible one** -- a window that appears and vanishes. This skill is
+    exactly such a program when the scheduler runs it, and `curl` (the throughput probe
+    and the subscription fetch) is exactly such a child: measured here, a watch pass
+    under `pythonw.exe` put a `ConsoleWindowClass` window on the desktop every time.
+
+    `CREATE_NO_WINDOW` gives the child a console nobody can see. Nothing is returned
+    where there is no such flag to set, so every call site stays one shape.
+    """
+    if os.name != "nt":
+        return {}
+    # The flag is only read from the first start-up information; it costs one int.
+    return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+
+
 # --- discovery -----------------------------------------------------------------
 
 
@@ -376,7 +396,8 @@ def measure_transfer(mixed_port, seconds, url):
         url,
     ]
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=seconds + 20)
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=seconds + 20,
+                                   **console_free())
     except subprocess.TimeoutExpired:
         raise CoreError("the transfer did not stop after %ds" % (seconds + 20))
     try:
