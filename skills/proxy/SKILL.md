@@ -381,6 +381,23 @@ exit note         icanhazip.com follows a different rule, so that address says n
 | `mode(which)` | 报告或切换模式 |
 | `reload(path)` | 热重载配置，不重启 |
 | `connect(controller, secret, save)` | 记住一个控制器地址 |
+| `triage(host, group)` | 哪一层坏了：节点层，还是它后面的 host。节点层没答时，host 超时说明不了任何事 |
+| `watchdog(groups)` | 跑一遍：把盯着的组从死节点或通知条目上挪开。只发一次切换，不碰配置文件 |
+| `refresh_nodes(apply)` | 重新拉订阅并换掉节点表，**本机规则原样保留**；`apply=false` 只演算不落盘 |
+
+## 保活与刷新：本机的值在 `local.toml`
+
+`triage` / `watchdog` / `refresh_nodes` 是同一个问题的三面：core **不会**因为节点全死而报错。
+哪些组要盯、保哪个国家、订阅从哪来、探测多久算超时，全在 `$PROXY_HOME/local.toml` 里，
+改值不用改代码，也不用重新发布。
+
+两件事只靠测量才立得住，写在 `guard.py` 里：
+
+- `triage` 先单独探选中的那一颗（长超时，两次），再用短扫的群结果排候选。反过来做，
+  就会把活节点报成死的。
+- `refresh_nodes` 只从 provider 取 `proxies` 和 `proxy-groups`；`rules` **永远是本机的**。
+  它带着这台机器自己的决定（哪个 host 走直连、哪个走节点），订阅复制不出来。换完之后
+  `triage` 会报 `intent` 一行，告诉你那些决定还在不在。
 
 ## 实现上几个不显然的决定
 

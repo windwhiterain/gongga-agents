@@ -656,11 +656,26 @@ def main(argv):
     p.add_argument("controller")
     p.add_argument("--secret", default=None)
     p.add_argument("--save", action="store_true")
+    p = sub.add_parser("triage", help="which layer is broken: the node or the host")
+    p.add_argument("host", nargs="?")
+    p.add_argument("--group", default=None)
+    p = sub.add_parser("watchdog", help="move watched groups off a dead node or a notice")
+    p.add_argument("groups", nargs="*")
+    p = sub.add_parser("refresh-nodes", help="re-fetch the node list, keeping this machine's rules")
+    p.add_argument("--apply", action="store_true")
 
     args = parser.parse_args(argv)
     if not args.cmd:
         parser.print_help()
         return 0
+
+    if args.cmd in ("triage", "watchdog", "refresh-nodes"):
+        import guard  # the half that keeps a node alive; imports mihomo, so it is late
+        if args.cmd == "triage":
+            return guard.triage(host=args.host, group=args.group)
+        if args.cmd == "watchdog":
+            return guard.watchdog(groups=args.groups or None)
+        return guard.refresh_nodes(apply=args.apply)
 
     discovered = discover(args.controller, args.secret)
     if args.cmd == "connect":

@@ -13,6 +13,10 @@ The core half talks to a running mihomo through its API:
     bench(group=None, throughput=False, ...)  mode(which=None)  reload(path=None)
     connect(controller, secret=None, save=False)
 
+Keeping a node alive, and keeping the node list fresh:
+
+    triage(host=None, group=None)  watchdog(groups=None)  refresh_nodes(apply=False)
+
 The implementation is the modules beside this file -- `proxy.py` for routing,
 `corectl.py` for owning a core, `mihomo.py` for driving one. Every function here
 names the fields of one of their functions, so no call of this skill is spelled
@@ -29,6 +33,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import corectl  # noqa: E402  -- the half that owns the core process
+import guard  # noqa: E402  -- the half that keeps a node alive
 import mihomo  # noqa: E402  -- the core-driving half, beside this file
 import proxy  # noqa: E402  -- the routing half, beside this file
 
@@ -204,3 +209,30 @@ def connect(controller, secret=None, save: bool = False):
         mihomo.save_cache(discovered)
         mihomo.out("saved             %s" % mihomo.CACHE_PATH)
     return 0
+
+
+def triage(host=None, group=None):
+    """Which layer is broken: the node, or the host behind it.
+
+    A node layer that answers is the only thing that makes a failing host mean
+    anything, so it is asked first, twice, with a timeout long enough to trust.
+    """
+    return _funnel(lambda: guard.triage(host=host, group=group))
+
+
+def watchdog(groups=None):
+    """One pass: every watched group ends up on a node that answers.
+
+    A switch is one call to the running core and nothing else, so no configuration is
+    rewritten and a wrong choice is undone by switching back.
+    """
+    return _funnel(lambda: guard.watchdog(groups=groups))
+
+
+def refresh_nodes(apply: bool = False):
+    """Re-fetch the node list and keep this machine's rules exactly as they are.
+
+    A dry run writes only a candidate file and says what would change; `apply` backs
+    up, swaps, reloads, and restores the old file if the core refuses the new one.
+    """
+    return _funnel(lambda: guard.refresh_nodes(apply=apply))
