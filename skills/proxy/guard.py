@@ -49,6 +49,8 @@ DEFAULTS = {
         "patient_tries": 2,
         "scan_timeout_ms": 3000,
         "alternatives": 5,
+        "speed_url": mihomo.DEFAULT_SPEED_URL,
+        "speed_seconds": 5,
     },
     "refresh": {
         "api": "",
@@ -151,6 +153,40 @@ def _fastest_first(pairs):
     (`bench` with throughput) rather than read it off a name.
     """
     return sorted(pairs, key=lambda pair: pair[1])
+
+
+def _mixed_port():
+    """The core's own HTTP port, so a measurement does not depend on the router."""
+    try:
+        with open(mihomo.CORE_CONFIG_PATH, encoding="utf-8") as handle:
+            found = re.search(r"^mixed-port:\s*(\d+)", handle.read(), re.M)
+        if found:
+            return int(found.group(1))
+    except OSError:
+        pass
+    return 7897
+
+
+def _throughput(core, name, settings):
+    """Bytes per second a node actually carries, measured, not read off a name.
+
+    A core exposes no per-node throughput, so the only way to measure one is to route
+    through it: the group is pointed at the node for the duration and the winner is
+    selected at the end. Latency cannot stand in for this -- two nodes measured here
+    differed by sixty times while one of them had the better latency.
+    """
+    core.select("GLOBAL", name)
+    seconds = int(settings["guard"]["speed_seconds"])
+    result = subprocess.run(
+        ["curl", "-s", "-o", os.devnull, "--max-time", str(seconds),
+         "-x", "http://127.0.0.1:%d" % _mixed_port(),
+         "-w", "%{speed_download}", settings["guard"]["speed_url"]],
+        capture_output=True, text=True,
+    )
+    try:
+        return int(float(result.stdout.strip() or 0))
+    except ValueError:
+        return 0
 
 
 def _leaves(core):
@@ -726,16 +762,28 @@ def global_to(country=None):
             "no live node for %s; countries that answered: %s" % (wanted, " ".join(live) or "none")
         )
 
-    pick = None
-    for name, _ in matching[: int(settings["guard"]["alternatives"])]:
+    # Rank by latency, then measure the shortlist. Latency only orders the work: on
+    # this machine two 3x nodes differed by sixty times, and the cheaper one was the
+    # slower. Anything chosen from a name or a price is a guess.
+    shortlist = matching[: int(settings["guard"]["alternatives"])]
+    alive = []
+    for name, _ in shortlist:
         ms = _patient(core, name, settings)
         if ms is not None:
-            pick = (name, ms)
-            break
-    if pick is None:
+            alive.append((name, ms))
+    if not alive:
         raise mihomo.CoreError(
             "every %s node that answered the scan failed its own probe" % wanted
         )
+
+    measured = []
+    for name, ms in alive:
+        rate = _throughput(core, name, settings)
+        measured.append((rate, ms, name))
+        mihomo.out("measure     %7d KB/s  %5dms  %s" % (rate // 1024, ms, name))
+    measured.sort(key=lambda row: (-row[0], row[1]))
+    pick = (measured[0][2], measured[0][1])
+    picked_rate = measured[0][0]
 
     before = str((core.configs() or {}).get("mode") or "?")
     _write_mode_file(settings, "global")
@@ -745,7 +793,10 @@ def global_to(country=None):
     was = _write_config_mode("global")
 
     mihomo.out("country     %s" % wanted)
-    mihomo.out("node        %s  (%dms, %dx)" % (pick[0], pick[1], _multiplier(pick[0])))
+    mihomo.out(
+        "node        %s  (%dms, %d KB/s, %dx)"
+        % (pick[0], pick[1], picked_rate // 1024, _multiplier(pick[0]))
+    )
     mihomo.out("mode        %s -> global   (declared in the mode file, enforced by the watcher)" % before)
     if was is not None:
         mihomo.out("config.yaml %s -> global   (a restart now comes up already global)" % was)

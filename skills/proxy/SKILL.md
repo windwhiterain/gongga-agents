@@ -405,8 +405,11 @@ exit note         icanhazip.com follows a different rule, so that address says n
   "内存里是全局、盘上是 rule"——然后下次 reload 静默回滚。
 
 候选排序只按**实测延迟**，不按倍率也不按标签：同一次实测里，同是 3x 的两颗节点一颗 12 KB/s、
-一颗 731 KB/s，而最便宜的 1x 只有 22 KB/s —— 名称和价格都不预测带宽。要速度就实测
-（`bench` 的 throughput），别从名字上读。
+一颗 731 KB/s，而最便宜的 1x 只有 22 KB/s —— 名称和价格都不预测带宽。
+
+所以 `global_to` 分两步：延迟只用来把候选缩到 `[guard].alternatives` 颗，然后对每一颗
+**真下一段**（`[guard].speed_url` / `[guard].speed_seconds`）取最快。代价是一次切换几十秒，
+换来的是选出来的节点真的快，而不是名字看起来高级。
 
 ## 实现上几个不显然的决定
 
