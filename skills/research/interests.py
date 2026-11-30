@@ -132,6 +132,11 @@ def load():
             "reject": [str(word).lower() for word in body.get("reject") or []],
             "primary": [str(room) for room in body.get("primary") or []],
             "brief": str(body.get("brief") or "").strip(),
+            "synonyms": [
+                [str(member).lower() for member in family]
+                for family in body.get("synonyms") or []
+                if family
+            ],
         }
     if not topics:
         raise ValueError(f"{FILE} names no topic")

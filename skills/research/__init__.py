@@ -116,11 +116,14 @@ def find(topic, limit=50):
     fresh = []
     older = 0
     off = 0
+    must = _groups(found, found["must"])
     for paper in papers:
         if edge and paper["published"] and paper["published"] < edge:
             older += 1
             continue
-        if found["must"] and not _carries(paper["title"], found["must"]):
+        if must and not _hits(
+            f"{paper['title']} {paper.get('summary', '')}", must
+        ):
             off += 1
             continue
         if found["reject"] and _carries(paper["title"], found["reject"]):
@@ -146,7 +149,7 @@ def find(topic, limit=50):
         if older:
             said += f"; {older} older than the {edge} floor were left out"
         if off:
-            said += f"; {off} had none of the required title words"
+            said += f"; {off} left out by the topic's gate"
         return said
         return said
     listed = "\n".join(
@@ -165,7 +168,7 @@ def find(topic, limit=50):
     return (
         f"{len(fresh)} new of {len(papers)} returned {since_when}:\n{listed}\n"
         f"primary categories: {where}"
-        + (f"\nleft out: {off} without the required title words" if off else "")
+        + (f"\nleft out by the topic's gate: {off}" if off else "")
     )
 
 
@@ -226,6 +229,33 @@ def _rooms(primary, allowed):
     `eess.SY` with `cs.AI` as a cross-list passes the query and must still be dropped.
     """
     return any(str(primary).startswith(str(prefix)) for prefix in allowed)
+
+
+def _groups(profile, words):
+    """Each word together with the synonyms the topic states for it.
+
+    Contract: a word is judged by its family, not by its spelling. `agent` and `agentic`
+    already meet by substring, but `harness` and `scaffold` do not, and a field names the
+    same thing with both.
+    """
+    families = [set(family) for family in profile.get("synonyms") or []]
+    groups = []
+    for word in words:
+        lowered = str(word).lower()
+        if not lowered:
+            continue
+        group = {lowered}
+        for family in families:
+            if lowered in family:
+                group |= family
+        groups.append(group)
+    return groups
+
+
+def _hits(text, groups):
+    """Whether the text carries a member of any group."""
+    lowered = str(text or "").lower()
+    return any(any(member in lowered for member in group) for group in groups)
 
 
 def _carries(title, words):
@@ -322,14 +352,14 @@ COMMON = frozenset(
 
 
 def _gate_words(profile):
-    """The words a topic's own queries name, for judging a reference by its title alone."""
-    words = set()
+    """The families a topic's own queries name, for judging a reference by its title."""
+    words = []
     for query in profile["queries"]:
         for term in re.findall(r"(?:ti|abs):([A-Za-z0-9\-]+)", query):
             lowered = term.lower()
             if lowered not in COMMON:
-                words.add(lowered)
-    return sorted(words)
+                words.append(lowered)
+    return _groups(profile, words)
 
 
 def _passes(profile, gate, title):
@@ -343,7 +373,7 @@ def _passes(profile, gate, title):
     """
     if profile["reject"] and _carries(title, profile["reject"]):
         return False
-    return _carries(title, gate) if gate else True
+    return _hits(title, gate) if gate else True
 
 
 def expand(topic, arxiv_id):
