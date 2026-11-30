@@ -130,6 +130,7 @@ def load():
             "window": body.get("window"),
             "must": [str(word).lower() for word in body.get("must") or []],
             "reject": [str(word).lower() for word in body.get("reject") or []],
+            "primary": [str(room) for room in body.get("primary") or []],
         }
     if not topics:
         raise ValueError(f"{FILE} names no topic")

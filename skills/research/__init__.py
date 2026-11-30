@@ -124,6 +124,9 @@ def find(topic, limit=50):
         if found["reject"] and _carries(paper["title"], found["reject"]):
             off += 1
             continue
+        if found["primary"] and paper.get("primary") and not _rooms(paper["primary"], found["primary"]):
+            off += 1
+            continue
         before = store.work(connection, paper["arxiv_id"])
         store.upsert(
             connection,
@@ -211,6 +214,16 @@ def prune(topic):
     edge = time.strftime("%Y-%m-%d", time.gmtime(floor))
     gone = store.prune_queued(connection, edge)
     return f"{topic}: dropped {gone} unread rows published before {edge}; digests kept"
+
+
+def _rooms(primary, allowed):
+    """Whether the category arXiv filed a paper under is one the topic accepts.
+
+    Contract: this reads the paper's *primary* category, not the query's `cat:` filter —
+    that one matches a paper cross-listed anywhere, so a control-theory paper listed in
+    `eess.SY` with `cs.AI` as a cross-list passes the query and must still be dropped.
+    """
+    return any(str(primary).startswith(str(prefix)) for prefix in allowed)
 
 
 def _carries(title, words):
