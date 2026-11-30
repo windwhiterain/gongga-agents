@@ -88,6 +88,54 @@ def _get(url, timeout=60, attempts=3):
     raise RuntimeError(f"request to {url} failed after {attempts} tries: {last}")
 
 
+def _term(entry, path):
+    """One element's `term` attribute, or the empty string when it is not there."""
+    node = entry.find(path)
+    return "" if node is None else node.get("term", "")
+
+
+def by_ids(ids):
+    """The feed's own entry for each identifier, in one request.
+
+    Contract: this asks about papers already known, so it is one call for many ids and it
+    is not a search: nothing is ranked and nothing is filtered by relevance.
+    """
+    wanted = [str(name).strip() for name in ids if str(name).strip()]
+    if not wanted:
+        return []
+    url = f"{API}?" + urllib.parse.urlencode(
+        {"id_list": ",".join(wanted), "max_results": len(wanted)}
+    )
+    return _entries(_get(url))
+
+
+def _entries(document):
+    """The papers an Atom answer holds, as plain rows."""
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError as broken:
+        raise RuntimeError(f"arXiv answered something that is not Atom: {broken}") from None
+    papers = []
+    for entry in root.findall(f"{ATOM}entry"):
+        identity = (entry.findtext(f"{ATOM}id") or "").strip()
+        arxiv_id = re.sub(r"v\d+$", "", identity.rsplit("/", 1)[-1])
+        if not arxiv_id:
+            continue
+        papers.append(
+            {
+                "arxiv_id": arxiv_id,
+                "title": " ".join((entry.findtext(f"{ATOM}title") or "").split()),
+                "published": (entry.findtext(f"{ATOM}published") or "")[:10],
+                "summary": " ".join((entry.findtext(f"{ATOM}summary") or "").split()),
+                "primary": _term(entry, f"{ARXIV}primary_category"),
+                "categories": [
+                    node.get("term", "") for node in entry.findall(f"{ATOM}category")
+                ],
+            }
+        )
+    return papers
+
+
 def query(words, categories, since=None, limit=50):
     """The papers arXiv lists for these words, newest first."""
     terms = [f"({word})" for word in words if str(word).strip()]
@@ -114,30 +162,7 @@ def query(words, categories, since=None, limit=50):
         }
     )
     document = _get(url)
-    try:
-        root = ElementTree.fromstring(document)
-    except ElementTree.ParseError as broken:
-        raise RuntimeError(f"arXiv answered something that is not Atom: {broken}") from None
-    papers = []
-    for entry in root.findall(f"{ATOM}entry"):
-        identity = (entry.findtext(f"{ATOM}id") or "").strip()
-        arxiv_id = identity.rsplit("/", 1)[-1]
-        arxiv_id = re.sub(r"v\d+$", "", arxiv_id)
-        if not arxiv_id:
-            continue
-        papers.append(
-            {
-                "arxiv_id": arxiv_id,
-                "title": " ".join((entry.findtext(f"{ATOM}title") or "").split()),
-                "published": (entry.findtext(f"{ATOM}published") or "")[:10],
-                "summary": " ".join((entry.findtext(f"{ATOM}summary") or "").split()),
-                "categories": [
-                    node.get("term", "")
-                    for node in entry.findall(f"{ATOM}category")
-                ],
-            }
-        )
-    return papers
+    return _entries(document)
 
 
 def _flatten(archive, entry):
@@ -296,6 +321,34 @@ def paged(arxiv_id):
     if markdown is None:
         return {"tier": "html", "markdown": "", "note": note}
     return {"tier": "html", "markdown": tidy(markdown), "note": ""}
+
+
+#: A keyword list the author wrote in the source: LaTeX's own, IEEE's block, or an ACM
+#: concept descriptor. The author's own words are finer than any category arXiv assigns.
+KEYWORDS = re.compile(r"\\(?:keywords|ccsdesc)(?:\[[^\]]*\])?\{([^{}]*)\}")
+IEEE = re.compile(r"\\begin\{IEEEkeywords\}(.*?)\\end\{IEEEkeywords\}", re.S)
+
+
+def _split(text):
+    return [part.strip() for part in re.split(r"[,;]", text) if part.strip()]
+
+
+def keywords(tex):
+    """The terms the authors declared this paper is about, in their order."""
+    found = []
+    source_text = tex or ""
+    for match in KEYWORDS.finditer(source_text):
+        found.extend(_split(match.group(1)))
+    for match in IEEE.finditer(source_text):
+        found.extend(_split(match.group(1)))
+    seen = set()
+    out = []
+    for word in found:
+        key = word.lower()
+        if key and key not in seen and len(word) < 60:
+            seen.add(key)
+            out.append(word)
+    return out[:24]
 
 
 def sections(markdown):

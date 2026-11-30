@@ -27,7 +27,10 @@ SCHEMA = (
          in_degree  INTEGER NOT NULL DEFAULT 0,
          digest     TEXT NOT NULL DEFAULT '',
          first_seen INTEGER NOT NULL DEFAULT 0,
-         fetched_at INTEGER NOT NULL DEFAULT 0)""",
+         fetched_at INTEGER NOT NULL DEFAULT 0,
+         primary_category TEXT NOT NULL DEFAULT '',
+         categories TEXT NOT NULL DEFAULT '',
+         keywords   TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS edges(
          citing  TEXT NOT NULL,
          cited   TEXT NOT NULL,
@@ -56,7 +59,33 @@ def connect(topic, directory):
     for statement in SCHEMA:
         connection.execute(statement)
     connection.commit()
+    _migrate(connection)
     return connection
+
+
+#: A column an index made by an earlier build does not have yet.
+LATER = (
+    ("primary_category", "TEXT NOT NULL DEFAULT ''"),
+    ("categories", "TEXT NOT NULL DEFAULT ''"),
+    ("keywords", "TEXT NOT NULL DEFAULT ''"),
+)
+
+
+def _migrate(connection):
+    """Add a column this file grew after the index was made; existing rows keep theirs.
+
+    The last statement repairs a row whose status a re-read lowered: a row that holds a
+    digest has been digested, and the state a cached `meta.json` remembers is older than
+    the digest it cannot know about.
+    """
+    have = {row["name"] for row in connection.execute("PRAGMA table_info(works)")}
+    for name, kind in LATER:
+        if name not in have:
+            connection.execute(f"ALTER TABLE works ADD COLUMN {name} {kind}")
+    connection.execute(
+        "UPDATE works SET status = 'digested' WHERE digest <> '' AND status <> 'digested'"
+    )
+    connection.commit()
 
 
 def work(connection, arxiv_id):
@@ -67,7 +96,7 @@ def work(connection, arxiv_id):
     return None if found is None else dict(found)
 
 
-def upsert(connection, arxiv_id, title="", published="", status=QUEUED):
+def upsert(connection, arxiv_id, title="", published="", status=QUEUED, primary="", categories=""):
     """Add a paper this index has not seen, and leave a row it has seen alone.
 
     # Invariant
@@ -77,24 +106,56 @@ def upsert(connection, arxiv_id, title="", published="", status=QUEUED):
     """
     now = int(time.time())
     connection.execute(
-        """INSERT INTO works(arxiv_id, title, published, status, first_seen)
-           VALUES(?, ?, ?, ?, ?)
+        """INSERT INTO works(arxiv_id, title, published, status, first_seen, primary_category, categories)
+           VALUES(?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(arxiv_id) DO UPDATE SET
              title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE works.title END,
              published = CASE WHEN excluded.published <> ''
-                              THEN excluded.published ELSE works.published END""",
-        (arxiv_id, title or "", published or "", status, now),
+                              THEN excluded.published ELSE works.published END,
+             primary_category = CASE WHEN excluded.primary_category <> ''
+                            THEN excluded.primary_category ELSE works.primary_category END,
+             categories = CASE WHEN excluded.categories <> ''
+                               THEN excluded.categories ELSE works.categories END""",
+        (
+            arxiv_id,
+            title or "",
+            published or "",
+            status,
+            now,
+            primary or "",
+            ",".join(categories or []),
+        ),
     )
     connection.commit()
     return work(connection, arxiv_id)
 
 
 def set_status(connection, arxiv_id, status, tier="", path=""):
-    """Move a row along, with what the move produced."""
+    """Move a row along, with what the move produced.
+
+    # Invariant
+
+    A digested row never moves back to a reading state: a digest is the record of a read
+    that happened, and fetching the file again does not unread the paper.
+    """
+    held = connection.execute(
+        "SELECT status FROM works WHERE arxiv_id = ?", (arxiv_id,)
+    ).fetchone()
+    if held is not None and held["status"] == DIGESTED and status != DIGESTED:
+        status = DIGESTED
     connection.execute(
         """UPDATE works SET status = ?, tier = ?, path = ?, fetched_at = ?
            WHERE arxiv_id = ?""",
         (status, tier or "", path or "", int(time.time()), arxiv_id),
+    )
+    connection.commit()
+
+
+def set_keywords(connection, arxiv_id, words):
+    """Store the terms the authors declared, which the source is the only place to read."""
+    connection.execute(
+        "UPDATE works SET keywords = ? WHERE arxiv_id = ?",
+        (", ".join(words or []), arxiv_id),
     )
     connection.commit()
 

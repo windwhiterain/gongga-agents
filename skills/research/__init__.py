@@ -118,7 +118,14 @@ def find(topic, limit=50):
             older += 1
             continue
         before = store.work(connection, paper["arxiv_id"])
-        store.upsert(connection, paper["arxiv_id"], paper["title"], paper["published"])
+        store.upsert(
+            connection,
+            paper["arxiv_id"],
+            paper["title"],
+            paper["published"],
+            primary=paper.get("primary", ""),
+            categories=paper.get("categories", []),
+        )
         if before is None:
             fresh.append(paper)
     store.meta_set(connection, LAST_POLL, int(time.time()))
@@ -132,7 +139,52 @@ def find(topic, limit=50):
         for paper in fresh[:40]
     )
     since_when = f"since {edge}" if edge else "with no floor"
-    return f"{len(fresh)} new of {len(papers)} returned {since_when}:\n{listed}"
+    rooms = {}
+    for paper in fresh:
+        name = paper.get("primary") or "?"
+        rooms[name] = rooms.get(name, 0) + 1
+    where = ", ".join(
+        f"{name} {count}"
+        for name, count in sorted(rooms.items(), key=lambda pair: -pair[1])
+    )
+    return (
+        f"{len(fresh)} new of {len(papers)} returned {since_when}:\n{listed}\n"
+        f"primary categories: {where}"
+    )
+
+
+def refresh(topic, limit=100):
+    """Fill the taxonomy of rows that entered before the index stored it.
+
+    Contract: one request for many identifiers, and no status is touched — a row that was
+    read stays read, and a row that was digested stays digested.
+    """
+    _, connection, _ = _index(topic)
+    waiting = [
+        row["arxiv_id"]
+        for row in connection.execute(
+            """SELECT arxiv_id FROM works WHERE primary_category = ''
+               ORDER BY published DESC LIMIT ?""",
+            (int(limit),),
+        )
+    ]
+    if not waiting:
+        return f"{topic}: every row already states the category arXiv gave it"
+    papers = source.by_ids(waiting)
+    filled = 0
+    for paper in papers:
+        if not paper.get("primary"):
+            continue
+        store.upsert(
+            connection,
+            paper["arxiv_id"],
+            paper["title"],
+            paper["published"],
+            primary=paper["primary"],
+            categories=paper.get("categories", []),
+        )
+        filled += 1
+    return f"{topic}: filled {filled} of {len(waiting)} rows asked in one request"
 
 
 def prune(topic):
@@ -169,6 +221,12 @@ def read(topic, arxiv_id):
             kept.get("tier", ""),
             home,
         )
+        row = store.work(connection, arxiv_id) or {}
+        if not row.get("keywords"):
+            tex_path = os.path.join(home, "paper.tex")
+            if os.path.isfile(tex_path):
+                with open(tex_path, encoding="utf-8", errors="replace") as handle:
+                    store.set_keywords(connection, arxiv_id, source.keywords(handle.read()))
         return kept
     taken = source.fetch(arxiv_id)
     if not taken["markdown"] and taken["tier"] != "pdf":
@@ -196,6 +254,9 @@ def read(topic, arxiv_id):
             handle.write(taken["tex"])
     status = store.FETCHED if taken["markdown"] else store.PDF_ONLY
     row = store.work(connection, arxiv_id) or {}
+    words = source.keywords(taken.get("tex") or "")
+    if words:
+        store.set_keywords(connection, arxiv_id, words)
     answer = {
         "arxiv_id": arxiv_id,
         "title": row.get("title", ""),
@@ -204,6 +265,9 @@ def read(topic, arxiv_id):
         "chars": len(taken["markdown"]),
         "path": paper if taken["markdown"] else "",
         "sections": source.sections(taken["markdown"]),
+        "keywords": words,
+        "categories": row.get("categories", ""),
+        "primary_category": row.get("primary_category", ""),
         "note": taken.get("note", ""),
     }
     with open(meta_path, "w", encoding="utf-8", newline="\n") as handle:
