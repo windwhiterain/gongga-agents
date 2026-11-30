@@ -1958,11 +1958,22 @@ cache_ttl_tier = "隐式（唯一一档；过期时间官方 unverified，1 小�
   script = "providers/zhipu.py"
   script_env = "ZHIPUAI_API_KEY"
 
-# 不记价：官方定价页尚未收录 GLM-5.4（2026-11-30 查），API 按量面还在安全评估；
-# 本机通过 Coding Plan key 可用，套餐额度不是按量单价，不能拿来当 price。
 [[serving]]
 route = "zhipu"
 model = "glm-5.4"
+[serving.price]
+# 官方按量价未公布（模型 API 待安全评估），这是 Coding Plan 的积分抵扣系数——
+# 模型消耗积分 =（输入×4.6 + 缓存命中×1.16 + 输出×16）/ 10000，非高峰再打 5 折。
+# 服务端只用 input/cache_read 的比值算缓存折算，不换算币种也不假设单位，所以这组
+# 同单位的积分系数就是本机真实的价格，不需要 fallback。
+currency = "CREDIT"
+unit = "per_10k_tokens"
+input = 4.60
+output = 16.00
+cache_read = 1.16
+source = "https://docs.bigmodel.cn/cn/coding-plan/overview#积分抵扣计算方式"
+retrieved = "2026-11-30"
+note = "Coding Plan 积分；套餐额度与标准 API 余额互相独立，这些数不是元价。"
 
 [[serving]]
 route = "zhipu"
