@@ -1800,6 +1800,22 @@ model = "dots3-note-prev"
 
 
 [[model]]
+id = "glm-5.4"
+name = "GLM-5.4"
+tier = "pro"
+context = 1000000
+max_output = 131072
+modalities = ["text", "image"]
+reasoning_levels = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+reasoning_default = "max"
+reasoning_field = "thinking{type} + reasoning_effort"
+reasoning_mapping = { none = "none", minimal = "minimal", low = "low", medium = "medium", high = "high", xhigh = "xhigh", max = "max", ultra = "ultra" }
+reasoning_note = "5.4 与 5.3 不同：thinking.type=disabled 真的能关思考（实测 reasoning_content 为 null），enabled 时 reasoning_effort 八档全收——none / minimal / low 不出思考，medium 及以上出。5.3 那套 disabled 报错、effort 只有三档的映射不要照抄。"
+note = "第一代 Loop Transformer 旗舰（750B 基座 28 层循环两轮，等效 2-3T 级），主打泛 Coding；首次带视觉。实测 1M 窗口、128K 输出（max_tokens 超过 131072 报 1210）、文本+图像输入可用、Coding Plan key 在标准面和套餐面都能调。"
+source = "https://www.zhipuai.cn/zh/research/164"
+retrieved = "2026-11-30"
+
+[[model]]
 id = "glm-5.3"
 name = "GLM-5.3"
 tier = "pro"
@@ -1865,13 +1881,15 @@ key_env = "ZHIPUAI_API_KEY"
 homepage = "https://bigmodel.cn"
 docs = "https://docs.bigmodel.cn"
 catalog = "https://docs.bigmodel.cn/cn/guide/start/model-overview"
-catalog_verified = "2026-11-01 官方 api-reference 未收录 /models 目录端点（只有对话补全/Response/图像/视频/语音/嵌入/搜索/解析），本机也没有 key，所以模型清单只能读文档：模型概览 + 定价页 + 对话补全的 model 枚举三处对照。收的是编程用得上的四个；glm-5.1 / glm-5-turbo / glm-4.7 / glm-4.6 / glm-5v-turbo / glm-4.6v / glm-5.3-flashx-legal / glm-4.7-flash 仍在售，但同代里已有更好的，或者只服务法律与视觉场景，不登记。"
-retrieved = "2026-11-01"
+catalog_verified = "2026-11-01 官方 api-reference 未收录 /models 目录端点（只有对话补全/Response/图像/视频/语音/嵌入/搜索/解析），模型清单只能读文档：模型概览 + 定价页 + 对话补全的 model 枚举三处对照。收的是编程用得上的四个；glm-5.1 / glm-5-turbo / glm-4.7 / glm-4.6 / glm-5v-turbo / glm-4.6v / glm-5.3-flashx-legal / glm-4.7-flash 仍在售，但同代里已有更好的，或者只服务法律与视觉场景，不登记。2026-11-29 本机配了 Coding Plan key，实测 glm-5.3-flash 可调用。2026-11-30 实测 glm-5.4 在标准面与 Coding Plan 面均可调（返回 model 回显 glm-5.4），视觉输入可用；官方说 API 待安全评估后开放，实际已通。"
+retrieved = "2026-11-30"
 regions = "国内 open.bigmodel.cn（人民币）· 国际 api.z.ai（美元）—— 两套 key、两套价，不通用；Coding Plan 另有 /api/coding/paas/v4 前缀"
 note = """
-没有 /models 可以探，模型清单只能从文档读。本机还没有这把 key：补齐时写进 ~/.agents/keys.toml
-的 `zhipu` 一行。变量名有三个官方叫法：`ZHIPUAI_API_KEY`（旧 SDK zhipuai 的习惯，这里用它）、
-`ZAI_API_KEY`（新 SDK zai / ZhipuAiClient）、`ANTHROPIC_API_KEY`（Anthropic 面）；同一个 key 换个名字而已。
+没有 /models 可以探，模型清单只能从文档读。本机已配国内 Coding Plan key（~/.agents/keys.toml
+的 `zhipu` 一行），实测标准对话面、Coding Plan 专用面与 Responses 面都应答；套餐余量走本条 route
+的 quota_query，不需要控制台 Cookie。变量名有三个官方叫法：`ZHIPUAI_API_KEY`（旧 SDK zhipuai
+的习惯，这里用它）、`ZAI_API_KEY`（新 SDK zai / ZhipuAiClient）、`ANTHROPIC_API_KEY`（Anthropic 面）；
+同一个 key 换个名字而已。
 """
 
 # 缓存保留时间：官方不卖时长，卖的是"元/百万 tokens/小时"的存储 —— 也就是说缓存是租来的，
@@ -1917,16 +1935,34 @@ cache_ttl_tier = "隐式（唯一一档；过期时间官方 unverified，1 小�
   discount = "连续包季 8 折（Lite ¥94.4 / Pro ¥430.4 / Max ¥862.4 每月），连续包年 7 折；国际站年付约 7 折（$12.6 / $56 / $117.6 每月）"
   credits = { Lite = { five_hour = 2000, week = 10000 }, Pro = { five_hour = 12000, week = 60000 }, Max = { five_hour = 28000, week = 140000 } }
   credits_note = "两个窗口同时生效：5 小时档（消耗后 5 小时滚动刷新）与每周档（自下单起每 7 天刷新）。非高峰按 50% 计分，高峰是周一至周五 14:00-18:00（UTC+8），其余时间含周末全天都算非高峰。"
-  models = "套餐里只有智谱自己的模型：GLM-5.3 全量、GLM-5.3-Flash（额度 3 倍）；GLM-5.3-FlashX 暂未开放。过期的套餐 key 也仍然只能走对话补全协议面。"
+  models = "套餐里只有智谱自己的模型：GLM-5.4（11-23 上线，V2/V3/团队版额度 1.5 倍——本机 Lite 实测未加成，5h 仍 2000）、GLM-5.3 全量、GLM-5.3-Flash（额度 3 倍）；GLM-5.3-FlashX 暂未开放。过期的套餐 key 也仍然只能走对话补全协议面。"
   limits = "套餐只限指定工具使用；额度用尽不会扣账户余额，而是直接停；2026-10-16 起 key 分类型，模型 API 与 Coding Plan 各用各的。视觉理解 MCP 的后端是 GLM-4.6V。"
   source = "https://www.bigmodel.cn/glm-coding"
   retrieved = "2026-11-01"
 
   [[route.quota_query]]
-  id = "none-by-api-key"
-  available = false
-  console = "https://bigmodel.cn/usercenter/financialaccount"
-  note = "余额、账单与套餐用量都只在控制台（/coding-plan/personal/usage、/finance-center/bill/expensebill/list、z.ai/manage-apikey/billing）；官方 api-reference 里没有用 API key 就能调的额度端点。社区逆向过控制台内部接口（glm-for-copilot 的 BALANCE_PATHS / USAGE_PATHS），未验证，不当作可用来源。"
+  id = "coding-plan-credits"
+  method = "GET"
+  url = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+  auth = "api-key-no-bearer"
+  unit = "percent-left"
+  jsonpath = { level = "data.level", limits = "data.limits[]", capacity = "data.limits[].usage", remaining = "data.limits[].remaining", used_percent = "data.limits[].percentage", reset = "data.limits[].nextResetTime" }
+  source = "https://github.com/zai-org/zai-coding-plugins —— 官方 Coding Plan 插件在调这个 /api/monitor/usage/quota/limit，api-reference 未收录"
+  retrieved = "2026-11-29"
+  note = """
+    本机 Lite 套餐 key 实测返回两个 CREDIT_LIMIT 窗口：5 小时与每周，unit/number 分别是
+    (3,5) 与 (6,1)；`usage` 是额度、`remaining` 是剩余、`percentage` 是已用百分比，脚本用
+    remaining / usage 算剩余百分比而不是反过来用 percentage。鉴权头是裸 key 不带 Bearer。
+    余额与账单仍只在控制台；这里读的是套餐积分，不是现金余额。国际站同路径在 https://api.z.ai。
+  """
+  script = "providers/zhipu.py"
+  script_env = "ZHIPUAI_API_KEY"
+
+# 不记价：官方定价页尚未收录 GLM-5.4（2026-11-30 查），API 按量面还在安全评估；
+# 本机通过 Coding Plan key 可用，套餐额度不是按量单价，不能拿来当 price。
+[[serving]]
+route = "zhipu"
+model = "glm-5.4"
 
 [[serving]]
 route = "zhipu"
