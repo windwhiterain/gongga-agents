@@ -128,6 +128,8 @@ def load():
             "seed_ids": [str(word) for word in body.get("seed_ids") or []],
             "since": body.get("since"),
             "window": body.get("window"),
+            "must": [str(word).lower() for word in body.get("must") or []],
+            "reject": [str(word).lower() for word in body.get("reject") or []],
         }
     if not topics:
         raise ValueError(f"{FILE} names no topic")

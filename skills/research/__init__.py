@@ -113,9 +113,16 @@ def find(topic, limit=50):
     edge = time.strftime("%Y-%m-%d", time.gmtime(floor)) if floor else ""
     fresh = []
     older = 0
+    off = 0
     for paper in papers:
         if edge and paper["published"] and paper["published"] < edge:
             older += 1
+            continue
+        if found["must"] and not _carries(paper["title"], found["must"]):
+            off += 1
+            continue
+        if found["reject"] and _carries(paper["title"], found["reject"]):
+            off += 1
             continue
         before = store.work(connection, paper["arxiv_id"])
         store.upsert(
@@ -133,6 +140,9 @@ def find(topic, limit=50):
         said = f"nothing new: arXiv returned {len(papers)}, all of them already indexed"
         if older:
             said += f"; {older} older than the {edge} floor were left out"
+        if off:
+            said += f"; {off} had none of the required title words"
+        return said
         return said
     listed = "\n".join(
         f"- {paper['arxiv_id']} {paper['published']} {paper['title']}"
@@ -150,6 +160,7 @@ def find(topic, limit=50):
     return (
         f"{len(fresh)} new of {len(papers)} returned {since_when}:\n{listed}\n"
         f"primary categories: {where}"
+        + (f"\nleft out: {off} without the required title words" if off else "")
     )
 
 
@@ -200,6 +211,18 @@ def prune(topic):
     edge = time.strftime("%Y-%m-%d", time.gmtime(floor))
     gone = store.prune_queued(connection, edge)
     return f"{topic}: dropped {gone} unread rows published before {edge}; digests kept"
+
+
+def _carries(title, words):
+    """Whether a title carries any of these words.
+
+    Contract: this is the only relevance gate the skill has that does not read the paper.
+    It exists because a conjunction of shared words cannot tell "we synthesised a
+    benchmark" from "we measured on a synthesised benchmark": the words are the same, and
+    only the role differs. What the title names is the cheapest stand-in for that role.
+    """
+    lowered = " ".join(str(title or "").lower().split())
+    return any(word and word in lowered for word in words)
 
 
 def read(topic, arxiv_id):
