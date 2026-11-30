@@ -30,7 +30,8 @@ SCHEMA = (
          fetched_at INTEGER NOT NULL DEFAULT 0,
          primary_category TEXT NOT NULL DEFAULT '',
          categories TEXT NOT NULL DEFAULT '',
-         keywords   TEXT NOT NULL DEFAULT '')""",
+         keywords   TEXT NOT NULL DEFAULT '',
+         note       TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS edges(
          citing  TEXT NOT NULL,
          cited   TEXT NOT NULL,
@@ -49,6 +50,8 @@ FETCHED = "fetched"
 DIGESTED = "digested"
 UNRESOLVED = "unresolved"
 PDF_ONLY = "pdf_only"
+#: An agent read enough to judge the paper out of scope. It is a verdict, not a reading.
+SKIPPED = "skipped"
 
 
 def connect(topic, directory):
@@ -66,6 +69,7 @@ def connect(topic, directory):
 #: A column an index made by an earlier build does not have yet.
 LATER = (
     ("primary_category", "TEXT NOT NULL DEFAULT ''"),
+    ("note", "TEXT NOT NULL DEFAULT ''"),
     ("categories", "TEXT NOT NULL DEFAULT ''"),
     ("keywords", "TEXT NOT NULL DEFAULT ''"),
 )
@@ -156,6 +160,22 @@ def set_keywords(connection, arxiv_id, words):
     connection.execute(
         "UPDATE works SET keywords = ? WHERE arxiv_id = ?",
         (", ".join(words or []), arxiv_id),
+    )
+    connection.commit()
+
+
+def skip_row(connection, arxiv_id, why):
+    """Record that an agent judged a paper out of scope, and why.
+
+    # Invariant
+
+    The row and its edges stay: a rejected paper was still cited by whatever cited it,
+    and the degree it carried is the field's, not this topic's. What changes is that no
+    turn is owed for it again.
+    """
+    connection.execute(
+        "UPDATE works SET status = ?, note = ? WHERE arxiv_id = ?",
+        (SKIPPED, why or "", arxiv_id),
     )
     connection.commit()
 

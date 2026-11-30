@@ -33,14 +33,22 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 
 ## 一轮长什么样
 
+三段：**领域 → 词 → agent 审核**。
+
+1. **领域**：`categories` 决定问哪些格子（查询里的 `cat:`），`primary` 只收主分类对得上的。
+   它保的是门类，不是方向——同一个 cs.LG 里既有造数据的论文，也有扩散模型。
+2. **词**：查询是词的合取，`must` / `reject` 再看标题。两样都是机械判定，不读论文。
+3. **agent 审核**：读完由模型判。相关就 `digest`，不相关就 `skip(topic, id, why)`。
+   **理由必填**：一个没人解释过的拒绝就是一个洞，下一个人分不清"重复"和"误判"。
+
 ```
 due(topic)            周期没到就 wait，到了就往下
-find(topic)           新的入队
+find(topic)           新的入队（过领域和词两道）
 pending(topic)        挑一篇
 read(topic, id)       → raw/<id>/paper.md
 expand(topic, id)     参考文献入队（13/29 条能解析成 arXiv 号是正常比例）
 resolve(topic)        每轮解几条只有标题的
-digest(topic, id, …)  模型���完 paper.md 之后写
+digest / skip         模型判：相关写七字段，不相关写理由
 survey(topic)         → <topic>/survey-material.md，然后由模型写散文
 ```
 

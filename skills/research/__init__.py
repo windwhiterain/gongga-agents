@@ -452,6 +452,24 @@ def pending(topic, limit=20):
     return "\n".join(lines)
 
 
+def skip(topic, arxiv_id, why):
+    """Judge a paper out of scope, so no turn is ever owed for it again.
+
+    Contract: the reason is required. A rejection nobody explained is a hole in the
+    field: the next reader cannot tell a duplicate from a mistake, and a topic that
+    silently shrank looks the same as a topic nobody searched.
+    """
+    _, connection, _ = _index(topic)
+    row = store.work(connection, arxiv_id)
+    if row is None:
+        raise ValueError(f"{arxiv_id} is not in this topic's index: `find` it first")
+    said = " ".join(str(why or "").split())
+    if not said:
+        raise ValueError("skip needs a reason: why is this paper out of scope")
+    store.skip_row(connection, arxiv_id, said)
+    return f"{arxiv_id} skipped: {said}"
+
+
 def digest(
     topic,
     arxiv_id,
