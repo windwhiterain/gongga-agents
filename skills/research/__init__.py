@@ -106,23 +106,48 @@ def find(topic, limit=50):
     """Ask arXiv what this topic has that the index has not seen."""
     found, connection, _ = _index(topic)
     last = int(store.meta_get(connection, LAST_POLL, "0") or 0)
+    floor = interests.floor(found)
     papers = source.query(
-        found["queries"], found["categories"], since=last or None, limit=limit
+        found["queries"], found["categories"], since=max(floor, last) or None, limit=limit
     )
+    edge = time.strftime("%Y-%m-%d", time.gmtime(floor)) if floor else ""
     fresh = []
+    older = 0
     for paper in papers:
+        if edge and paper["published"] and paper["published"] < edge:
+            older += 1
+            continue
         before = store.work(connection, paper["arxiv_id"])
         store.upsert(connection, paper["arxiv_id"], paper["title"], paper["published"])
         if before is None:
             fresh.append(paper)
     store.meta_set(connection, LAST_POLL, int(time.time()))
     if not fresh:
-        return f"nothing new: arXiv returned {len(papers)}, all of them already indexed"
+        said = f"nothing new: arXiv returned {len(papers)}, all of them already indexed"
+        if older:
+            said += f"; {older} older than the {edge} floor were left out"
+        return said
     listed = "\n".join(
         f"- {paper['arxiv_id']} {paper['published']} {paper['title']}"
         for paper in fresh[:40]
     )
-    return f"{len(fresh)} new of {len(papers)} returned:\n{listed}"
+    since_when = f"since {edge}" if edge else "with no floor"
+    return f"{len(fresh)} new of {len(papers)} returned {since_when}:\n{listed}"
+
+
+def prune(topic):
+    """Drop this topic's queued papers that are older than its floor.
+
+    Contract: a topic with no floor is asking for the whole archive and is left alone, so
+    `prune` can be run without first checking whether a floor was stated.
+    """
+    found, connection, _ = _index(topic)
+    floor = interests.floor(found)
+    if not floor:
+        return f"{topic}: no floor, so nothing is pruned (the topic asks for everything)"
+    edge = time.strftime("%Y-%m-%d", time.gmtime(floor))
+    gone = store.prune_queued(connection, edge)
+    return f"{topic}: dropped {gone} unread rows published before {edge}; digests kept"
 
 
 def read(topic, arxiv_id):

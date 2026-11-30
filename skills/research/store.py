@@ -139,6 +139,21 @@ def pending(connection, limit=20):
     return [dict(row) for row in rows]
 
 
+def prune_queued(connection, edge):
+    """Drop the rows still waiting to be read whose paper is older than `edge`.
+
+    Contract: only rows nobody has read. A digest is evidence of what a paper said, so a
+    floor that moved forward does not unmake it — it only stops the topic from spending
+    its reading on papers that are no longer new.
+    """
+    cursor = connection.execute(
+        "DELETE FROM works WHERE status IN (?, ?) AND published <> '' AND published < ?",
+        (QUEUED, FETCHED, edge),
+    )
+    connection.commit()
+    return cursor.rowcount
+
+
 def counted(connection):
     """How many rows hold each status, as a plain mapping."""
     counts = {}

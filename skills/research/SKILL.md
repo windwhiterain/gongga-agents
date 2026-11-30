@@ -24,6 +24,7 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 | `read(topic, arxiv_id)` | 取**一篇**的源，落盘，回文件路径与章节名 | 1 次请求 | 5s（首次） |
 | `expand(topic, arxiv_id)` | 解析这篇的参考文献，建边、排队 | 无 | 0.1s |
 | `resolve(topic, limit=10)` | 把只有标题的引用查成论文，一次几条 | 每条一次 | 3s/条 |
+| `prune(topic)` | 删掉窗口外还没读的行（已读的 digest 留着） | 无 | 0.0s |
 | `digest(topic, arxiv_id, ...)` | 存一篇的结构化摘要 | 无 | 0.0s |
 | `survey(topic)` | 把索引摆成写综述用的材料 | 无 | 0.0s |
 | `status(topic)` | 这个 topic 的整体状态 | 无 | 0.0s |
@@ -59,18 +60,25 @@ survey(topic)         → <topic>/survey-material.md，然后由模型写散文
 
 ```toml
 [harness-exp]
-period = "24h"
+period = "24h"          # how often it is asked
+window = "14d"          # how new a paper has to be (or since = "2026-11-01")
 queries = ['all:"agent harness"', 'abs:"context compaction"']
 categories = ["cs.AI", "cs.SE"]
 seed_ids = []
 
 [realtime-embodied]
 period = "7d"
+window = "30d"
 queries = ['abs:"embodied agent"']
 categories = ["cs.RO"]
 ```
 
 `period` 是**请求的粒度**，不是预算：`24h`、`7d`、`90m` 或秒数。
+
+`window` / `since` 是**"新"的判据**，两个位置都靠它：一次轮询只问上次之后（水位 `last_poll_at`），
+而一个从没问过的 topic 只有 floor 拦着，否则它会按"最新优先"一路拉回几个月前。两处取更晚的那个：
+`since = max(floor, last_poll_at)`。**两个都不写的 topic 是在要整个库**——只有回填历史时才这么写。
+`prune(topic)` 把窗口外还没读的行删掉，已经写下的 digest 留着：那也是证据。
 
 ## 读的层次：`tier`
 

@@ -11,7 +11,9 @@ lives outside every repository: a research direction is not code.
     seed_ids = ["2606.17799"]
 """
 
+import calendar
 import os
+import time
 import tomllib
 
 #: Where a topic's own rows and artifacts live. `RESEARCH_HOME` moves the whole tree,
@@ -61,6 +63,29 @@ def directory(topic):
     return os.path.join(HOME, plain(topic))
 
 
+def floor(topic):
+    """The oldest paper this topic wants, as seconds since the epoch; 0 when it wants all.
+
+    Contract: `since` is a date and `window` is how far back from now; the later of the
+    two is the floor. A topic that states neither has no floor, which is the only way to
+    ask for the whole archive, and it is never the default of a direction that is being
+    followed forward.
+    """
+    stamps = []
+    stated = topic.get("since")
+    if stated:
+        try:
+            stamps.append(calendar.timegm(time.strptime(str(stated).strip(), "%Y-%m-%d")))
+        except ValueError:
+            raise ValueError(
+                f"since {stated!r} is not a date: spell it like `2026-11-01`"
+            ) from None
+    span = topic.get("window")
+    if span:
+        stamps.append(int(time.time()) - seconds(span))
+    return max(stamps) if stamps else 0
+
+
 def seconds(spelling):
     """A period as a number of seconds: `24h`, `7d`, `90m`, or a plain count of seconds."""
     text = str(DEFAULT_PERIOD if spelling is None else spelling).strip().lower()
@@ -101,6 +126,8 @@ def load():
             "queries": [str(word) for word in body.get("queries") or []],
             "categories": [str(word) for word in body.get("categories") or []],
             "seed_ids": [str(word) for word in body.get("seed_ids") or []],
+            "since": body.get("since"),
+            "window": body.get("window"),
         }
     if not topics:
         raise ValueError(f"{FILE} names no topic")
