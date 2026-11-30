@@ -369,7 +369,7 @@ def resolve(topic, limit=10):
         if len(words) < 3:
             missed.append(title)
             continue
-        asked = 'ti:"' + " ".join(words[:14]) + '"'
+        asked = " AND ".join(f"ti:{word}" for word in words[:10])
         try:
             hits = source.query([asked], [], limit=3)
         except RuntimeError as failed:
