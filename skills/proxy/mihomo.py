@@ -63,13 +63,19 @@ def console_free():
     # Invariant
 
     A Windows program that has no console of its own gives every console program it
-    starts a **new visible one** -- a window that appears and vanishes. This skill is
-    exactly such a program when the scheduler runs it, and `curl` (the throughput probe
-    and the subscription fetch) is exactly such a child: measured here, a watch pass
-    under `pythonw.exe` put a `ConsoleWindowClass` window on the desktop every time.
+    starts a **new visible one** -- a window that appears and vanishes. `curl` (the
+    throughput probe and the subscription fetch) is such a child, and it is started
+    several times per pass: measured on this machine, three runs under a console-free
+    interpreter put a `ConsoleWindowClass` window of 922x517, titled `curl.exe`, on the
+    desktop.
 
-    `CREATE_NO_WINDOW` gives the child a console nobody can see. Nothing is returned
-    where there is no such flag to set, so every call site stays one shape.
+    The caller should also arrange for this process to *have* an invisible console, so
+    the children inherit it and no flag is needed here; the scheduler's task does that
+    (`~/.proxy/core/proxy-pass.ps1`, `python.exe` created with `CREATE_NO_WINDOW`).
+    This function is the second line of defence: a caller that runs the skill under
+    `pythonw.exe`, or any future console program started from here, still gets no
+    window. Nothing is returned where there is no such flag to set, so every call site
+    stays one shape.
     """
     if os.name != "nt":
         return {}
