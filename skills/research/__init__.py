@@ -314,6 +314,38 @@ def read(topic, arxiv_id):
     return answer
 
 
+#: A word too common to say anything about a title on its own; a reference is judged by
+#: the rest of its topic's words.
+COMMON = frozenset(
+    "data task tasks agent agents model models llm llms context token tokens use using".split()
+)
+
+
+def _gate_words(profile):
+    """The words a topic's own queries name, for judging a reference by its title alone."""
+    words = set()
+    for query in profile["queries"]:
+        for term in re.findall(r"(?:ti|abs):([A-Za-z0-9\-]+)", query):
+            lowered = term.lower()
+            if lowered not in COMMON:
+                words.add(lowered)
+    return sorted(words)
+
+
+def _passes(profile, gate, title):
+    """Whether a reference title is this topic's kind of paper, judged without reading it.
+
+    Contract: the `must` list is not applied here. It exists to keep a *search hit* in
+    line, where the topic's own words are what found it; a reference was found by being
+    cited, and demanding that the cited title repeat the topic's name would leave the
+    canon out -- `must` would drop every paper about agents that never says "harness".
+    What a reference must pass is the topic's own vocabulary, and its refusals.
+    """
+    if profile["reject"] and _carries(title, profile["reject"]):
+        return False
+    return _carries(title, gate) if gate else True
+
+
 def expand(topic, arxiv_id):
     """Record what one paper cites, and queue the cited papers this index can name.
 
@@ -339,12 +371,18 @@ def expand(topic, arxiv_id):
     if not found:
         return f"{arxiv_id}: no reference list could be read from its source"
     said = refs.contexts(taken.get("paper.tex", ""))
+    profile = interests.topic(topic)
+    gate = _gate_words(profile)
     named = 0
+    dropped = 0
     for entry in found:
         cited = entry.get("arxiv") or ""
         title = entry.get("title", "")
         context = said.get(entry.get("key", ""), "")
         if not cited and not title:
+            continue
+        if not _passes(profile, gate, title):
+            dropped += 1
             continue
         key = cited or "unresolved:" + re.sub(r"\W+", "-", title.lower())[:80]
         if store.add_edge(
@@ -358,12 +396,9 @@ def expand(topic, arxiv_id):
         ) and cited:
             store.upsert(connection, cited)
             named += 1
-    waiting = sum(
-        1 for entry in found if not entry.get("arxiv") and entry.get("title")
-    )
     return (
-        f"{arxiv_id}: {len(found)} references, {named} named an arXiv id and are queued, "
-        f"{waiting} are text only and wait for `resolve`"
+        f"{arxiv_id}: {len(found)} references, {named} queued with an arXiv id, "
+        f"{dropped} dropped by the topic's own words"
     )
 
 

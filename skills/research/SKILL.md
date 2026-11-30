@@ -20,7 +20,7 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 | `topics()` | 列出每个 topic 读了多少、还欠多少 | 无 | 0.0s |
 | `due(topic)` | 这个 topic 的周期到了没有，还差多少秒 | 无 | 0.0s |
 | `find(topic, limit=50)` | 问 arXiv 有什么新的，新论文入队 | 1 次请求 | 1–2s |
-| `pending(topic, limit=20)` | 还欠读的论文，被这个领域引得多在前 | 无 | 0.0s |
+| `pending(topic, limit=20)` | 还欠读的论文，**越新越前**（`in_degree` 只打破同一天的平手） | 无 | 0.0s |
 | `read(topic, arxiv_id)` | 取**一篇**的源，落盘，回文件路径与章节名 | 1 次请求 | 5s（首次） |
 | `expand(topic, arxiv_id)` | 解析这篇的参考文献，建边、排队 | 无 | 0.1s |
 | `resolve(topic, limit=10)` | 把只有标题的引用查成论文，一次几条 | 每条一次 | 3s/条 |
@@ -28,6 +28,9 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 | `digest(topic, arxiv_id, ...)` | 存一篇的结构化摘要 | 无 | 0.0s |
 | `survey(topic)` | 把索引摆成写综述用的材料 | 无 | 0.0s |
 | `status(topic)` | 这个 topic 的整体状态 | 无 | 0.0s |
+| `skip(topic, arxiv_id, why)` | 读完判定不相关，记下理由，以后不再排 | 无 | 0.0s |
+| **`round(topic, papers=4)`** | **一键一轮**：find → 刷分类 → 取队首 N 篇源 → 建边 → 重画材料，交回工作清单 | 有 | ~10s |
+| **`daily()`** | 对每个到点的 topic 各问一次 arXiv，不下载论文 | 有 | ~5s |
 
 **`read` 回答的是"去哪读"，不是论文正文。** 正文落成文件，因为贴进 transcript 的论文会在之后每一步上重复付费。
 

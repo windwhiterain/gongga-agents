@@ -211,15 +211,16 @@ def add_edge(connection, citing, cited, title="", venue="", year="", context="")
 
 
 def pending(connection, limit=20, since=""):
-    """The papers this topic still owes a reading, newest within the floor first.
+    """The papers this topic still owes a reading, newest first.
 
-    Contract: a paper inside the topic's floor outranks one outside it, whatever their
-    degrees -- a reference pulled in by `expand` is older by construction, so ordering on
-    the degree alone would hand back the field's canon before this week's work.
+    Contract: order is the publication date and nothing else. A paper inside the floor
+    outranks one outside it because it is newer, not because it is preferred -- and the
+    degree only breaks a tie on the same day, so a reference pulled in by `expand` can
+    never jump ahead of this week's work.
     """
     rows = connection.execute(
         """SELECT * FROM works WHERE status IN (?, ?)
-           ORDER BY (published >= ?) DESC, in_degree DESC, published DESC LIMIT ?""",
+           ORDER BY (published >= ?) DESC, published DESC, in_degree DESC LIMIT ?""",
         (QUEUED, FETCHED, since or "", int(limit)),
     ).fetchall()
     return [dict(row) for row in rows]
