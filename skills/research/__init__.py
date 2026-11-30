@@ -82,6 +82,8 @@ def topics():
         lines.append(
             f"{name}: {read} digested, {waiting} waiting, period {found['period']}s"
         )
+        if found["brief"]:
+            lines.append(f"  brief: {found['brief']}")
     return "\n".join(lines)
 
 
@@ -436,18 +438,26 @@ def resolve(topic, limit=10):
 
 
 def pending(topic, limit=20):
-    """The papers this topic still owes a reading, the most-cited first."""
-    _, connection, _ = _index(topic)
-    rows = store.pending(connection, limit)
+    """The papers this topic still owes a reading, inside its floor first.
+
+    Contract: a paper older than the floor still appears -- it is what the field cites --
+    but it is marked, because a reference pulled in by `expand` is not this week's news
+    and must not be mistaken for it.
+    """
+    found, connection, _ = _index(topic)
+    floor = interests.floor(found)
+    edge = time.strftime("%Y-%m-%d", time.gmtime(floor)) if floor else ""
+    rows = store.pending(connection, limit, edge)
     if not rows:
         return "nothing pending: every paper this topic found has been digested"
     lines = []
     for row in rows:
         where = os.path.join(_raw(row["arxiv_id"]), "paper.md")
         path = where if os.path.isfile(where) else "not read yet"
+        older = " [before the floor]" if edge and row["published"] < edge else ""
         lines.append(
-            f"- {row['arxiv_id']} cited-by {row['in_degree']} {row['status']} "
-            f"{row['title'][:100]} [{path}]"
+            f"- {row['arxiv_id']} {row['published']} cited-by {row['in_degree']} "
+            f"{row['status']}{older} {row['title'][:90]} [{path}]"
         )
     return "\n".join(lines)
 
@@ -468,6 +478,77 @@ def skip(topic, arxiv_id, why):
         raise ValueError("skip needs a reason: why is this paper out of scope")
     store.skip_row(connection, arxiv_id, said)
     return f"{arxiv_id} skipped: {said}"
+
+
+def round(topic, papers=4):
+    """One round of a topic: everything that needs no model, in one call.
+
+    Contract: the answer is a work list. It finds, refreshes the taxonomy, takes the head
+    of the queue, fetches each paper's own source, records what those papers cite, and
+    lays the survey material out again -- and then hands back the paths to read. It
+    never guesses a digest: `digest` and `skip` are the model's, and this cannot write
+    them for it.
+    """
+    found, connection, _ = _index(topic)
+    lines = [f"== {topic}"]
+    floor = interests.floor(found)
+    edge = time.strftime("%Y-%m-%d", time.gmtime(floor)) if floor else ""
+    last = int(store.meta_get(connection, LAST_POLL, "0") or 0)
+    if last and not floor:
+        lines.append(f"asked before: {time.strftime('%Y-%m-%d %H:%M', time.gmtime(last))}")
+    lines.append(find(topic).splitlines()[0])
+    try:
+        lines.append(refresh(topic))
+    except RuntimeError as failed:
+        lines.append(f"taxonomy not refreshed: {failed}")
+    queue = store.pending(connection, int(papers), edge)
+    if not queue:
+        lines.append("nothing to read")
+        return "\n".join(lines)
+    for row in queue:
+        arxiv_id = row["arxiv_id"]
+        try:
+            taken = read(topic, arxiv_id)
+        except RuntimeError as failed:
+            lines.append(f"- {arxiv_id} could not be fetched: {failed}")
+            continue
+        lines.append(
+            f"- {arxiv_id} [{taken['tier']}] {str(taken['title'])[:80]}\n"
+            f"  read: {taken['path'] or '(no text)'}\n"
+            f"  sections: {', '.join(taken['sections'][:6]) or '(none)'}"
+        )
+        try:
+            lines.append(f"  {expand(topic, arxiv_id)}")
+        except (RuntimeError, ValueError) as failed:
+            lines.append(f"  references not read: {failed}")
+    lines.append(survey(topic))
+    lines.append(
+        "now read those files and answer one of two ways per paper: "
+        f"digest('{topic}', id, ...) or skip('{topic}', id, why)"
+    )
+    return "\n".join(lines)
+
+
+def daily(papers=0):
+    """Ask every topic whose period is up what is new, and say who owes a reading.
+
+    Contract: this is the cheap half of a round -- one search per due topic, no paper is
+    fetched -- so a daily turn can cost a handful of seconds and then spend its two
+    minutes on `round` for the one topic it chooses.
+    """
+    lines = []
+    for name in sorted(interests.load()):
+        state = due(name)
+        if state.startswith("not due"):
+            lines.append(f"{name}: {state}")
+            continue
+        try:
+            said = find(name).splitlines()[0]
+        except RuntimeError as failed:
+            lines.append(f"{name}: arXiv did not answer: {failed}")
+            continue
+        lines.append(f"{name}: {said}")
+    return "\n".join(lines)
 
 
 def digest(

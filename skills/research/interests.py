@@ -131,6 +131,7 @@ def load():
             "must": [str(word).lower() for word in body.get("must") or []],
             "reject": [str(word).lower() for word in body.get("reject") or []],
             "primary": [str(room) for room in body.get("primary") or []],
+            "brief": str(body.get("brief") or "").strip(),
         }
     if not topics:
         raise ValueError(f"{FILE} names no topic")

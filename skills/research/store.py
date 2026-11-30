@@ -210,12 +210,17 @@ def add_edge(connection, citing, cited, title="", venue="", year="", context="")
     return bool(landed.rowcount)
 
 
-def pending(connection, limit=20):
-    """The papers this topic still owes a reading, most-cited-in-the-field first."""
+def pending(connection, limit=20, since=""):
+    """The papers this topic still owes a reading, newest within the floor first.
+
+    Contract: a paper inside the topic's floor outranks one outside it, whatever their
+    degrees -- a reference pulled in by `expand` is older by construction, so ordering on
+    the degree alone would hand back the field's canon before this week's work.
+    """
     rows = connection.execute(
         """SELECT * FROM works WHERE status IN (?, ?)
-           ORDER BY in_degree DESC, published DESC LIMIT ?""",
-        (QUEUED, FETCHED, int(limit)),
+           ORDER BY (published >= ?) DESC, in_degree DESC, published DESC LIMIT ?""",
+        (QUEUED, FETCHED, since or "", int(limit)),
     ).fetchall()
     return [dict(row) for row in rows]
 
