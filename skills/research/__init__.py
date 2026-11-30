@@ -116,12 +116,12 @@ def find(topic, limit=50):
     fresh = []
     older = 0
     off = 0
-    must = _groups(found, found["must"])
+    must = _families(found, found["must"])
     for paper in papers:
         if edge and paper["published"] and paper["published"] < edge:
             older += 1
             continue
-        if must and not _hits(
+        if must and not _every(
             f"{paper['title']} {paper.get('summary', '')}", must
         ):
             off += 1
@@ -130,6 +130,11 @@ def find(topic, limit=50):
             off += 1
             continue
         if found["primary"] and paper.get("primary") and not _rooms(paper["primary"], found["primary"]):
+            off += 1
+            continue
+        if found["within"] and paper.get("categories") and not all(
+            _rooms(name, found["within"]) for name in paper["categories"]
+        ):
             off += 1
             continue
         before = store.work(connection, paper["arxiv_id"])
@@ -231,23 +236,15 @@ def _rooms(primary, allowed):
     return any(str(primary).startswith(str(prefix)) for prefix in allowed)
 
 
-def _groups(profile, words):
-    """Each word together with the synonyms the topic states for it.
-
-    Contract: a word is judged by its family, not by its spelling. `agent` and `agentic`
-    already meet by substring, but `harness` and `scaffold` do not, and a field names the
-    same thing with both.
-    """
-    families = [set(family) for family in profile.get("synonyms") or []]
+def _families(profile, families):
+    """Each stated family with the synonyms the topic gives its members."""
+    listed = [set(family) for family in profile.get("synonyms") or []]
     groups = []
-    for word in words:
-        lowered = str(word).lower()
-        if not lowered:
-            continue
-        group = {lowered}
-        for family in families:
-            if lowered in family:
-                group |= family
+    for family in families:
+        group = set(family)
+        for other in listed:
+            if group & other:
+                group |= other
         groups.append(group)
     return groups
 
@@ -256,6 +253,17 @@ def _hits(text, groups):
     """Whether the text carries a member of any group."""
     lowered = str(text or "").lower()
     return any(any(member in lowered for member in group) for group in groups)
+
+
+def _every(text, groups):
+    """Whether the text carries a member of *every* group.
+
+    Contract: a topic's `must` is a list of families that must all be present, each family
+    satisfied by any one of its words. That is what makes `agent-harness` mean the
+    crossing instead of either half.
+    """
+    lowered = str(text or "").lower()
+    return all(any(member in lowered for member in group) for group in groups)
 
 
 def _carries(title, words):
@@ -359,7 +367,7 @@ def _gate_words(profile):
             lowered = term.lower()
             if lowered not in COMMON:
                 words.append(lowered)
-    return _groups(profile, words)
+    return _groups(profile, [[word] for word in words])
 
 
 def _passes(profile, gate, title):
