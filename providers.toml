@@ -1940,8 +1940,9 @@ reasoning_mapping = { none = "none", minimal = "minimal", low = "high", medium =
 reasoning_note = "5.2 是**动态思考**：thinking.type 可以是 enabled（默认）或 disabled，真的能关；effort 七档，none / minimal 等于放弃思考，low 与 medium 都被官方并到 high。别照抄 5.3 的映射 —— 那一版没有 none，也没有 disabled。"
 [[route]]
 id = "zhipu"
-name = "智谱 AI 开放平台（GLM）"
+name = "智谱 AI 开放平台（GLM，按量 API）"
 kind = "vendor"
+api = "openai-completions"
 plan_kind = "coding_plan"
 key_env = "ZHIPUAI_API_KEY"
 homepage = "https://bigmodel.cn"
@@ -2770,3 +2771,242 @@ prefix_cache_plan = false
 [[serving]]
 route = "gongga-official"
 model = "minicpm5-2b"
+
+# ---------------------------------------------------------------------------
+# 订阅端点：每个都是独立 route，api 钉死唯一的 plan 端点，避免被按量面盖住。
+# 套餐说明、credit 额度与 quota_query 仍写在各自原 route 的 [route.plan] 里。
+# ---------------------------------------------------------------------------
+
+[[route]]
+id = "zhipu-plan"
+name = "智谱 AI 开放平台（GLM Coding Plan）"
+kind = "vendor"
+api = "openai-completions"
+plan_kind = "coding_plan"
+key_env = "ZHIPUAI_API_KEY"
+note = "与 zhipu 同一把 key、不同 base_url（/api/coding/paas/v4）；本机实测两面都 200。套餐 credit 详见 zhipu route 的 [route.plan] 与 quota_query。"
+
+  [[route.endpoint]]
+  id = "coding-plan-openai"
+  api = "openai-completions"
+  base_url = "https://open.bigmodel.cn/api/coding/paas/v4"
+  auth = "bearer"
+
+[[route]]
+id = "xiaomi-mimo-plan"
+name = "小米 MiMo（Token Plan）"
+kind = "vendor"
+api = "openai-completions"
+key_env = "XIAOMI_API_KEY"
+note = "本机按量 key 打端点返回 401 Invalid API Key（2026-12-01 实测），需要 tp- 开头的套餐专用 key；补齐写进 ~/.agents/keys.toml 的 xiaomi-mimo-plan 一行。套餐 credit 详见 xiaomi-mimo route 的 [route.plan]。"
+
+  [[route.endpoint]]
+  id = "token-plan-cn"
+  api = "openai-completions"
+  base_url = "https://token-plan-cn.xiaomimimo.com/v1"
+  auth = "bearer"
+
+[[route]]
+id = "tencent-tokenhub-plan"
+name = "腾讯云 TokenHub（Token Plan）"
+kind = "vendor"
+api = "openai-completions"
+key_env = "TENCENT_API_KEY"
+note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订阅 key；补齐写进 ~/.agents/keys.toml 的 tencent-tokenhub-plan 一行。Anthropic 面是 https://tokenhub.tencentmaas.com/plan/anthropic。套餐说明见 tencent-tokenhub route。"
+
+  [[route.endpoint]]
+  id = "openai-plan"
+  api = "openai-completions"
+  base_url = "https://tokenhub.tencentmaas.com/plan/v3"
+  auth = "bearer"
+
+[[route]]
+id = "minimax-cn-plan"
+name = "MiniMax（M Plan）"
+kind = "vendor"
+api = "openai-completions"
+key_env = "MINIMAX_CN_API_KEY"
+note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计费；这条把 api 钉在 openai-completions 上，让套餐面显式可选。本机同一把 key 两面都 200（2026-12-01 实测）。套餐说明见 minimax-cn route 的 [route.plan]。"
+
+  [[route.endpoint]]
+  id = "token-plan"
+  api = "openai-completions"
+  base_url = "https://api.minimax.cn/v1"
+  auth = "bearer"
+
+[[route]]
+id = "bytedance-ark-plan"
+name = "字节跳动 火山方舟（Coding Plan）"
+kind = "vendor"
+api = "openai-completions"
+plan_kind = "coding_plan"
+key_env = "ARK_API_KEY"
+note = "本机还没有这把 key；补齐写进 ~/.agents/keys.toml 的 bytedance-ark 一行。同一把 key 可打按量与套餐面，靠 base_url 区分。Anthropic 面是 https://ark.cn-beijing.volces.com/api/coding。套餐说明见 bytedance-ark route 的 [route.plan]。"
+
+  [[route.endpoint]]
+  id = "coding-openai"
+  api = "openai-completions"
+  base_url = "https://ark.cn-beijing.volces.com/api/coding/v3"
+  auth = "bearer"
+
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.4"
+
+
+[serving.price]
+# 官方按量价未公布（模型 API 待安全评估），这是 Coding Plan 的积分抵扣系数——
+# 模型消耗积分 =（输入×4.6 + 缓存命中×1.16 + 输出×16）/ 10000，非高峰再打 5 折。
+# 服务端只用 input/cache_read 的比值算缓存折算，不换算币种也不假设单位，所以这组
+# 同单位的积分系数就是本机真实的价格，不需要 fallback。
+currency = "CREDIT"
+unit = "per_10k_tokens"
+input = 4.60
+output = 16.00
+cache_read = 1.16
+source = "https://docs.bigmodel.cn/cn/coding-plan/overview#积分抵扣计算方式"
+retrieved = "2026-11-30"
+note = "Coding Plan 积分；套餐额度与标准 API 余额互相独立，这些数不是元价。"
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.3"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+note = "缓存存储限时免费；不分输入区间，也没有峰谷。"
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.3-flash"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.80
+output = 2.80
+cache_read = 0.23
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+[[serving]]
+route = "xiaomi-mimo-plan"
+model = "mimo-v2.6-pro"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 3.00
+output = 6.00
+cache_read = 0.025
+cache_write = 0.00                       # 限时免费
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+retrieved = "2026-10-22"
+[[serving]]
+route = "xiaomi-mimo-plan"
+model = "mimo-v2.6-flash"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 1.00
+output = 2.00
+cache_read = 0.02
+cache_write = 0.00                       # 限时免费
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+retrieved = "2026-10-22"
+[[serving]]
+route = "tencent-tokenhub-plan"
+model = "hy4-flash"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.50
+output = 2.00
+cache_read = 0.02
+source = "https://cloud.tencent.com/document/product/1823/130055"
+retrieved = "2026-11-17"
+note = "官方 TokenHub 按量刊例价（广州）：输入 0.5 / 输出 2 / 缓存命中 0.02 元每百万 Token，无峰谷分段。官方限时折扣：至 2026-11-30 12:00:00（北京时间）按目录价 50% 结算（即 0.25 / 1 元），期满恢复；这里写刊例价，折扣不写进 price。"
+[[serving]]
+route = "tencent-tokenhub-plan"
+model = "hy4"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.00
+output = 18.00
+cache_read = 0.30
+source = "https://cloud.tencent.com/document/product/1823/130055"
+retrieved = "2026-11-04"
+note = "刊例价与 hy4-preview 持平，无峰谷分段。官方另给限时折扣：至 2026-12-31 23:59:59（北京时间）Hy4 按目录价 50% 结算，期满恢复；标价仍是刊例价。"
+[[serving]]
+route = "minimax-cn-plan"
+model = "MiniMax-M3.1-Flash"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 1.00
+output = 4.00
+cache_read = 0.10
+source = "https://platform.minimaxi.com/docs/m-plan/monthly-offer —— 套餐价与按量价同表，M Plan 用 credit 付（1000 积分 = ¥7）"
+retrieved = "2026-12-01"
+
+[[serving]]
+route = "minimax-cn-plan"
+model = "MiniMax-M3"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.10
+output = 8.40
+cache_read = 0.42
+source = "https://platform.minimaxi.com/docs/m-plan/monthly-offer —— 套餐价与按量价同表，M Plan 用 credit 付（1000 积分 = ¥7）"
+retrieved = "2026-12-01"
+
+[[serving]]
+route = "bytedance-ark-plan"
+model = "doubao-seed-2-1-pro-260915"
+
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.00
+output = 30.00
+cache_read = 1.20
+cache_storage = 0.017                  # 元/百万 token/小时，不足 1 小时按 1 小时算
+cache_storage_unit = "per_1m_tokens_per_hour"
+flex = { input = 3.00, output = 15.00 }
+source = "https://docs.volcengine.com/docs/ark/model-pricing"
+retrieved = "2026-11-01"
+note = "输入长度 [0, 1024]k 单一档，无峰谷。flex（service_tier=flex，低优在线推理）约五折；另有批量推理一档未抄。"
+[[serving]]
+route = "bytedance-ark-plan"
+model = "doubao-seed-evolving"
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.00
+output = 30.00
+cache_read = 1.20
+cache_storage = 0.017                  # 元/百万 token/小时，不足 1 小时按 1 小时算
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.volcengine.com/docs/ark/model-pricing"
+retrieved = "2026-11-01"
+note = "与 2.1-pro 同价：贵在迭代速度而不是参数。"
