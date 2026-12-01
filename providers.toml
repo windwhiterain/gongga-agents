@@ -3053,21 +3053,6 @@ cache_read = 0.00
 note = "本机自建，运行不产生 provider 费用；0 是实际价格，不是缺项"
 retrieved = "2026-12-01"
 [[route]]
-id = "zhipu-plan"
-name = "智谱 AI 开放平台（GLM Coding Plan）"
-kind = "vendor"
-api = "openai-completions"
-plan_kind = "coding_plan"
-key_env = "ZHIPUAI_API_KEY"
-note = "与 zhipu 同一把 key、不同 base_url（/api/coding/paas/v4）；本机实测两面都 200。套餐 credit 详见 zhipu route 的 [route.plan] 与 quota_query。"
-
-  [[route.endpoint]]
-  id = "coding-plan-openai"
-  api = "openai-completions"
-  base_url = "https://open.bigmodel.cn/api/coding/paas/v4"
-  auth = "bearer"
-
-[[route]]
 id = "xiaomi-mimo-plan"
 name = "小米 MiMo（Token Plan）"
 kind = "vendor"
@@ -3124,55 +3109,6 @@ note = "本机还没有这把 key；补齐写进 ~/.agents/keys.toml 的 bytedan
   base_url = "https://ark.cn-beijing.volces.com/api/coding/v3"
   auth = "bearer"
 
-[[serving]]
-route = "zhipu-plan"
-model = "glm-5.4"
-
-
-[serving.price]
-# 官方按量价未公布（模型 API 待安全评估），这是 Coding Plan 的积分抵扣系数——
-# 模型消耗积分 =（输入×4.6 + 缓存命中×1.16 + 输出×16）/ 10000，非高峰再打 5 折。
-# 服务端只用 input/cache_read 的比值算缓存折算，不换算币种也不假设单位，所以这组
-# 同单位的积分系数就是本机真实的价格，不需要 fallback。
-currency = "CREDIT"
-unit = "per_10k_tokens"
-input = 4.60
-output = 16.00
-cache_read = 1.16
-source = "https://docs.bigmodel.cn/cn/coding-plan/overview#积分抵扣计算方式"
-retrieved = "2026-11-30"
-note = "Coding Plan 积分；套餐额度与标准 API 余额互相独立，这些数不是元价。"
-[[serving]]
-route = "zhipu-plan"
-model = "glm-5.3"
-
-
-[serving.price]
-currency = "CNY"
-unit = "per_1m_tokens"
-input = 8.00
-output = 28.00
-cache_read = 2.00
-cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
-cache_storage_unit = "per_1m_tokens_per_hour"
-source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
-retrieved = "2026-11-01"
-note = "缓存存储限时免费；不分输入区间，也没有峰谷。"
-[[serving]]
-route = "zhipu-plan"
-model = "glm-5.3-flash"
-
-
-[serving.price]
-currency = "CNY"
-unit = "per_1m_tokens"
-input = 0.80
-output = 2.80
-cache_read = 0.23
-cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
-cache_storage_unit = "per_1m_tokens_per_hour"
-source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
-retrieved = "2026-11-01"
 [[serving]]
 route = "xiaomi-mimo-plan"
 model = "mimo-v2.6-pro"
