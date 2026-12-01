@@ -731,11 +731,12 @@ retrieved = "2026-10-31"
 
 [[route]]
 id = "stepfun"
-name = "阶跃星辰 StepFun"
+name = "阶跃星辰 StepFun（按量 API）"
 kind = "vendor"
+api = "openai-completions"
 key_env = "STEP_API_KEY"
 homepage = "https://platform.stepfun.com"
-regions = "国内 api.stepfun.com/v1 · 国际 platform.stepfun.ai（Step Plan 的国际区是 api.stepfun.ai/step_plan）—— 两区 key 是否通用未验证"
+regions = "国内 api.stepfun.com/v1 · 国际 platform.stepfun.ai —— 两区 key 是否通用未验证"
 docs = "https://platform.stepfun.com/docs/zh/api-reference/intro"
 catalog = "https://api.stepfun.com/v1/models"
 catalog_verified = "2026-11-01 本机 key 探到 33 个：文本对话线是 step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，其余是 asr/tts/audio/image 的一套；另有 step-router-v1 —— 路由器不是它自己的模型，不收。2026-12-01 再探到 step-5（正式版，created 1796019030），与 preview 同价，本 roster 只登记正式版。"
@@ -762,6 +763,34 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "anthropic-messages"
   base_url = "https://api.stepfun.com/v1"
   auth = "bearer"
+  [[route.quota_query]]
+  id = "account"
+  method = "GET"
+  url = "https://api.stepfun.com/v1/accounts"
+  auth = "bearer"
+  unit = "cny-left"
+  jsonpath = { balance = "balance", cash = "total_cash_balance", voucher = "total_voucher_balance", kind = "type" }
+  source = "https://platform.stepfun.com/docs/zh/api-reference/accounts/get"
+  note = "这是按量余额。Step Plan 的剩余 credit **没有** API，只能控制台看。"
+
+[[route]]
+id = "stepfun-plan"
+name = "阶跃星辰 StepFun（Step Plan 订阅）"
+kind = "vendor"
+api = "openai-completions"
+key_env = "STEP_API_KEY"
+homepage = "https://platform.stepfun.com"
+regions = "国内 api.stepfun.com/step_plan/v1 · 国际 api.stepfun.ai/step_plan —— 两区 key 是否通用未验证"
+docs = "https://platform.stepfun.com/docs/zh/step-plan/quick-start"
+catalog = "https://api.stepfun.com/step_plan/v1/models"
+catalog_verified = "2026-12-01 本机同一把 key 探到 plan 端点的 10 个模型；文本对话线是 step-5 / step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，本 roster 登记前四个中的三个（preview 不登记）。chat/completions 目前返回 403 real_name_required（需实名），/models 不需要实名。"
+retrieved = "2026-12-01"
+note = "与 stepfun route 同一把 key、不同的 base_url：这条走套餐 credit，那条走按量余额。2026-12-01 实测：同一 key 在 /v1/models 与 /step_plan/v1/models 都 200，但 chat 只有 /v1 可用（plan 端要实名）。"
+
+cache_ttl = "5 分钟（估 —— 与按量面同一套缓存机制）"
+cache_ttl_secs = 300
+cache_ttl_tier = "隐式（唯一一档）"
+
   [[route.endpoint]]
   id = "step-plan"
   api = "openai-completions"
@@ -778,16 +807,7 @@ cache_ttl_tier = "隐式（唯一一档）"
   effective = "2026-10-15 00:00（北京时间）起生效，之前付费的调用方有保护"
   applies_to = ["step-5"]
   source = "https://platform.stepfun.com/docs/zh/step-plan/pricing"
-
-  [[route.quota_query]]
-  id = "account"
-  method = "GET"
-  url = "https://api.stepfun.com/v1/accounts"
-  auth = "bearer"
-  unit = "cny-left"
-  jsonpath = { balance = "balance", cash = "total_cash_balance", voucher = "total_voucher_balance", kind = "type" }
-  source = "https://platform.stepfun.com/docs/zh/api-reference/accounts/get"
-  note = "这是按量余额。Step Plan 的剩余 credit **没有** API，只能控制台看。"
+  note = "Step Plan 的剩余 credit 没有 API，只能控制台看；与按量余额是两份独立的账。"
 
 [[serving]]
 route = "stepfun"
@@ -827,6 +847,48 @@ output = 2.10
 cache_read = 0.14
 source = "https://platform.stepfun.com/docs/zh/guides/pricing/pricing/details"
 retrieved = "2026-10-22"
+
+
+# Step Plan 的 serving 复用官方定价页的同一组价格（与按量面相同）：官方把 step-5 的
+# 7/0.70/20 元每百万 token 列在同一张表，套餐只是用 credit 付（1 元 = 1,000,000 credit，
+# 高峰 2 倍扣减），没有另一套单价。服务端只用 input/cache_read 比值算缓存折算，这组比值
+# 两个面通用；套餐剩余 credit 没有 API，只能控制台看。
+[[serving]]
+route = "stepfun-plan"
+model = "step-5"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 7.00
+output = 20.00
+cache_read = 0.70
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+retrieved = "2026-12-01"
+note = "与按量面同价；套餐用 credit 支付（1 元 = 1,000,000 credit，高峰 2 倍扣减），没有单独的单价表。"
+
+[[serving]]
+route = "stepfun-plan"
+model = "step-3.7-flash"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 1.35
+output = 8.10
+cache_read = 0.27
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+retrieved = "2026-12-01"
+
+[[serving]]
+route = "stepfun-plan"
+model = "step-3.5-flash"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.70
+output = 2.10
+cache_read = 0.14
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+retrieved = "2026-12-01"
 
 
 [[model]]
