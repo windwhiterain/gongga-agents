@@ -2735,6 +2735,16 @@ retrieved = "2026-11-08"
   base_url = "https://opencode.ai/zen/go/v1"
   auth = "bearer"
 
+  [[route.quota_query]]
+  id = "go-usage"
+  url = "https://opencode.ai/zen/go/v1/usage"
+  unit = "percent-left"
+  script = "providers/opencode_go_usage.py"
+  script_env = "OPENCODE_API_KEY"
+  source = "https://opencode.ai/zen/go/v1/usage —— 2026-12-01 本机 key 实测 200，返回 rolling/weekly/monthly 三档"
+  retrieved = "2026-12-01"
+  note = "percent 是已用份额，脚本反转成剩余；窗口名 rolling/weekly/monthly 让服务端 window_of() 填进 5h/week/month。网关 Cloudflare 要求显式 User-Agent，脚本已设。"
+
 # 这条 route 卖的两个模型在别处已经声明过事实，这里只写「也卖」。价格、标题这些
 # 只有它自己知道的字段由 /models 在运行时补（`Model::fill_gaps_from`）：写死在这里
 # 会随订阅调整而过期，而事实写第二份则会和别处漂移。
