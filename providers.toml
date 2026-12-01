@@ -1953,7 +1953,10 @@ reasoning_note = "5.2 是**动态思考**：thinking.type 可以是 enabled（�
 id = "zhipu"
 name = "智谱 AI 开放平台（GLM，按量 API）"
 kind = "vendor"
-api = "openai-completions"
+# 名字就是「在哪个 endpoint 上说话」：harness 只会 Responses 与 Anthropic 两面，而这条 route 的
+# chat-completions 基址（/api/paas/v4）没有 /responses（实测 404），Responses 面在 /api/v1 上。
+# 2026-12-01 这里被机械补成 openai-completions，zhipu/glm-5.4 的每个会话第一步都 404。
+api = "openai-responses"
 plan_kind = "coding_plan"
 key_env = "ZHIPUAI_API_KEY"
 homepage = "https://bigmodel.cn"
