@@ -45,7 +45,10 @@ def buckets_of(payload):
         remaining = contract.js_number(contract.raw(entry, "remaining"))
         if not (contract.is_finite(total) and total > 0) or not contract.is_finite(remaining):
             continue
-        kind = contract.js_string(contract.raw(entry, "type")) or "credit"
+        # The server files a reading only when the window name contains month,
+        # week, 5h/hour/current/... -- `subscription` maps to none and the row
+        # goes blank in the TUI. This bucket is the monthly plan allowance.
+        kind = "monthly"
         expiry = contract.raw(entry, "expires_at_ms")
         reset_at = contract.iso_from_ms(expiry) if contract.is_finite(expiry) else None
         reported.append({
