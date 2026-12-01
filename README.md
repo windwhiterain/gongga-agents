@@ -164,11 +164,14 @@ roster 里的 `key = "..."` 会被**忽略**：roster 是 git 检出，写进去
    `cache_ttl_estimate_basis` 用 `community`（第三方实测/横评）/ `inferred`（按官方机制推）/
    `guess`（纯猜），`cache_ttl_estimate_source` 写 URL，纯猜的写"来源是猜的"和猜法。
    价格**不是可选的**：每一条 `[[serving]]` 必须有 `[serving.price]`，且 `input` / `output` /
-  `cache_read` 三个数齐全——缺一个 `python scripts/check_prices.py` 就 exit 1，pre-commit 与
-  `scripts/publish.sh` 都过不了。服务端用 `input / cache_read` 算缓存折算，没有价格它会猜。
-  单位与币种由 roster 自己定（服务端不换算也不假设），本地模型运行不花钱就写 `0.0`，
-  按套餐计费的照官方换算写同一组数；官方没给价的，写进 `note` 标明来源与口径，
-  但**数值仍要填**，不要留空等 fallback。
+  `cache_read` 三个数齐全、都 **> 0**——缺一个或写 0，`python scripts/check_prices.py` 就 exit 1，
+  pre-commit 与 `scripts/publish.sh` 都过不了，服务端也会拒绝这个模型（没有 fallback，它不猜）。
+  价格是广义的：没有免费模型，只有不收钱但仍然花时间、占着机器的模型。本地 / 自建的按时间记
+  （`currency = "s"`，这张卡的秒数 / 每百万 token），官方限时免费的按它公布的恢复收费价记，
+  缓存价没公布就按输入价的一成记；**在 `note` 里注明原始数据和换算标准**，标准全文写在
+  providers.toml 的「缓存：保留时间与存储费」一节末尾。单位与币种由 roster 自己定
+  （服务端不换算也不假设，只在同一个模型内部求和）；按套餐计费的照官方换算写同一组数；
+  官方没给价的，写进 `note` 标明来源与口径，但**数值仍要填**，不要留空。
    **第三层是数字**：`cache_ttl_secs` 是那个估计的秒数，`cache_ttl_tier` 说它是哪一档
    （= 请求不指定缓存时长时落的那一档），`cache_ttl_tiers` 只在"另一档能明确要到且长度不同"
    时才写。厂商常常卖多档（Kimi 5m/1h、火山方舟隐式 + 显式 1h–7d、百炼隐式 + 显式 5m），
