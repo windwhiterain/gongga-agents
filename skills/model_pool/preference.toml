@@ -39,9 +39,18 @@ test = 0.0
 "tencent-tokenhub/hy4-preview" = 1.0
 # Kimi K2.8 Preview：API id 是 `kimi-for-coding`（2026-09-11 官方原地升级，id 不变）
 "kimi-coding/kimi-for-coding" = 1.0
-# 智谱 GLM（还没有 key，有 key 就自动参与抽取）
+# 智谱 GLM（2026-11-29 本机配了 Coding Plan key）
+"zhipu/glm-5.4" = 1.0
 "zhipu/glm-5.3" = 1.0
 "zhipu/glm-5.3-flash" = 1.0
+# 订阅面：同一把 key 走套餐 credit，额度由各自 quota_query 脚本读
+"zhipu-plan/glm-5.4" = 1.0
+"stepfun-plan/step-5" = 1.0
+"stepfun-plan/step-3.7-flash" = 1.0
+"xiaomi-mimo-plan/mimo-v2.6-pro" = 1.0
+"tencent-tokenhub-plan/hy4" = 1.0
+"minimax-cn-plan/MiniMax-M3" = 1.0
+"bytedance-ark-plan/doubao-seed-evolving" = 1.0
 # 字节 Doubao Seed（同上）
 "bytedance-ark/doubao-seed-evolving" = 1.0
 "bytedance-ark/doubao-seed-2-1-lite-260915" = 1.0

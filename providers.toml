@@ -3091,6 +3091,15 @@ note = "套餐专用可选项：与 zhipu 同一把 key，api 钉在 Responses �
   base_url = "https://open.bigmodel.cn/api/coding/paas/v4"
   auth = "bearer"
 
+  [[route.quota_query]]
+  id = "coding-plan-credits"
+  url = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+  auth = "api-key-no-bearer"
+  unit = "percent-left"
+  script = "providers/zhipu.py"
+  script_env = "ZHIPUAI_API_KEY"
+  note = "与 zhipu route 同一把 key、同一套餐额度；这条 route 只是显式选套餐 Responses 面。"
+
 [[route]]
 id = "xiaomi-mimo-plan"
 name = "小米 MiMo（Token Plan）"
@@ -3147,6 +3156,14 @@ note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计
   api = "openai-completions"
   base_url = "https://api.minimax.cn/v1"
   auth = "bearer"
+
+  [[route.quota_query]]
+  id = "token-plan-remains"
+  url = "https://www.minimax.cn/v1/token_plan/remains"
+  unit = "percent-left"
+  script = "providers/minimax.py"
+  script_env = "MINIMAX_CN_API_KEY"
+  note = "与 minimax-cn route 同一套餐额度；这条 route 只是显式选 M Plan 面。"
 
 [[route]]
 id = "bytedance-ark-plan"
