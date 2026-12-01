@@ -32,6 +32,7 @@ if HERE not in sys.path:
 
 import interests  # noqa: E402  -- the topic file's reader
 import refs  # noqa: E402  -- the reference list, and where it was cited
+import rule  # noqa: E402  -- the one boolean a topic states
 import source  # noqa: E402  -- arXiv, and the author's own source
 import store  # noqa: E402  -- the index
 
@@ -116,24 +117,18 @@ def find(topic, limit=50):
     fresh = []
     older = 0
     off = 0
-    must = _families(found, found["must"])
+    where = rule.parse(found["filter"]) if found["filter"] else None
     for paper in papers:
         if edge and paper["published"] and paper["published"] < edge:
             older += 1
             continue
-        if must and not _every(
-            f"{paper['title']} {paper.get('summary', '')}", must
-        ):
-            off += 1
-            continue
-        if found["reject"] and _carries(paper["title"], found["reject"]):
-            off += 1
-            continue
-        if found["primary"] and paper.get("primary") and not _rooms(paper["primary"], found["primary"]):
-            off += 1
-            continue
-        if found["within"] and paper.get("categories") and not all(
-            _rooms(name, found["within"]) for name in paper["categories"]
+        if where is not None and not rule.evaluate(
+            where,
+            {
+                "text": f"{paper['title']} {paper.get('summary', '')}",
+                "categories": paper.get("categories") or None,
+            },
+            found["synonyms"],
         ):
             off += 1
             continue
@@ -226,58 +221,6 @@ def prune(topic):
     return f"{topic}: dropped {gone} unread rows published before {edge}; digests kept"
 
 
-def _rooms(primary, allowed):
-    """Whether the category arXiv filed a paper under is one the topic accepts.
-
-    Contract: this reads the paper's *primary* category, not the query's `cat:` filter —
-    that one matches a paper cross-listed anywhere, so a control-theory paper listed in
-    `eess.SY` with `cs.AI` as a cross-list passes the query and must still be dropped.
-    """
-    return any(str(primary).startswith(str(prefix)) for prefix in allowed)
-
-
-def _families(profile, families):
-    """Each stated family with the synonyms the topic gives its members."""
-    listed = [set(family) for family in profile.get("synonyms") or []]
-    groups = []
-    for family in families:
-        group = set(family)
-        for other in listed:
-            if group & other:
-                group |= other
-        groups.append(group)
-    return groups
-
-
-def _hits(text, groups):
-    """Whether the text carries a member of any group."""
-    lowered = str(text or "").lower()
-    return any(any(member in lowered for member in group) for group in groups)
-
-
-def _every(text, groups):
-    """Whether the text carries a member of *every* group.
-
-    Contract: a topic's `must` is a list of families that must all be present, each family
-    satisfied by any one of its words. That is what makes `agent-harness` mean the
-    crossing instead of either half.
-    """
-    lowered = str(text or "").lower()
-    return all(any(member in lowered for member in group) for group in groups)
-
-
-def _carries(title, words):
-    """Whether a title carries any of these words.
-
-    Contract: this is the only relevance gate the skill has that does not read the paper.
-    It exists because a conjunction of shared words cannot tell "we synthesised a
-    benchmark" from "we measured on a synthesised benchmark": the words are the same, and
-    only the role differs. What the title names is the cheapest stand-in for that role.
-    """
-    lowered = " ".join(str(title or "").lower().split())
-    return any(word and word in lowered for word in words)
-
-
 def read(topic, arxiv_id):
     """Take one paper's own source, and say where the text is.
 
@@ -354,34 +297,18 @@ def read(topic, arxiv_id):
 
 #: A word too common to say anything about a title on its own; a reference is judged by
 #: the rest of its topic's words.
-COMMON = frozenset(
-    "data task tasks agent agents model models llm llms context token tokens use using".split()
-)
+def _passes(profile, title):
+    """Whether a reference title is this topic's kind, by the topic's own filter.
 
-
-def _gate_words(profile):
-    """The families a topic's own queries name, for judging a reference by its title."""
-    words = []
-    for query in profile["queries"]:
-        for term in re.findall(r"(?:ti|abs):([A-Za-z0-9\-]+)", query):
-            lowered = term.lower()
-            if lowered not in COMMON:
-                words.append(lowered)
-    return _groups(profile, [[word] for word in words])
-
-
-def _passes(profile, gate, title):
-    """Whether a reference title is this topic's kind of paper, judged without reading it.
-
-    Contract: the `must` list is not applied here. It exists to keep a *search hit* in
-    line, where the topic's own words are what found it; a reference was found by being
-    cited, and demanding that the cited title repeat the topic's name would leave the
-    canon out -- `must` would drop every paper about agents that never says "harness".
-    What a reference must pass is the topic's own vocabulary, and its refusals.
+    Contract: the same expression `find` applies to a search hit, applied to a reference.
+    A reference has no categories, so a `cat:` atom is not a refusal there -- the caller
+    has simply not seen that field.
     """
-    if profile["reject"] and _carries(title, profile["reject"]):
-        return False
-    return _hits(title, gate) if gate else True
+    if not profile["filter"]:
+        return True
+    return rule.evaluate(
+        rule.parse(profile["filter"]), {"text": title}, profile["synonyms"]
+    )
 
 
 def expand(topic, arxiv_id):
@@ -410,7 +337,6 @@ def expand(topic, arxiv_id):
         return f"{arxiv_id}: no reference list could be read from its source"
     said = refs.contexts(taken.get("paper.tex", ""))
     profile = interests.topic(topic)
-    gate = _gate_words(profile)
     named = 0
     dropped = 0
     for entry in found:
@@ -419,7 +345,7 @@ def expand(topic, arxiv_id):
         context = said.get(entry.get("key", ""), "")
         if not cited and not title:
             continue
-        if not _passes(profile, gate, title):
+        if not _passes(profile, title):
             dropped += 1
             continue
         key = cited or "unresolved:" + re.sub(r"\W+", "-", title.lower())[:80]

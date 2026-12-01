@@ -128,14 +128,7 @@ def load():
             "seed_ids": [str(word) for word in body.get("seed_ids") or []],
             "since": body.get("since"),
             "window": body.get("window"),
-            "must": [
-                [str(member).lower() for member in (family if isinstance(family, list) else [family])]
-                for family in body.get("must") or []
-                if family
-            ],
-            "reject": [str(word).lower() for word in body.get("reject") or []],
-            "primary": [str(room) for room in body.get("primary") or []],
-            "within": [str(room) for room in body.get("within") or []],
+            "filter": str(body.get("filter") or "").strip(),
             "brief": str(body.get("brief") or "").strip(),
             "synonyms": [
                 [str(member).lower() for member in family]
