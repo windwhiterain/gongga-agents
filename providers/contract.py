@@ -460,18 +460,22 @@ def emit_reading(reading, raw=False, payload=None):
     write_line(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
-def window_of(name, remaining, capacity=None):
+def window_of(name, remaining, capacity=None, resets_at=None):
     """Build one usage window of a reading.
 
     `None` when the name is not a non-empty string or `remaining` is not a
     finite number. A capacity that is not a finite positive number is dropped,
-    leaving the window unscored.
+    leaving the window unscored. `resets_at` is the reader's own ISO 8601 stamp
+    for this window and is omitted when unstated -- the server files it under
+    the window so the UI can show each reset beside its own figure.
     """
     if not isinstance(name, str) or name == "" or not is_finite(remaining):
         return None
     entry = {"name": name, "remaining": as_output(remaining)}
     if is_finite(capacity) and capacity > 0:
         entry["capacity"] = as_output(capacity)
+    if isinstance(resets_at, str) and resets_at:
+        entry["resets_at"] = resets_at
     return entry
 
 

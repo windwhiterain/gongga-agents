@@ -399,8 +399,13 @@ def parse(usage, quota, subscription):
 
     reading = {
         "remaining": primary["remaining"],
-        "windows": [{"name": window["name"], "remaining": window["remaining"], "capacity": window["capacity"]}
-                    for window in windows],
+        "windows": [
+            contract.window_of(
+                window["name"], window["remaining"], window["capacity"],
+                window.get("resetsAt"),
+            )
+            for window in windows
+        ],
     }
     if primary.get("resetsAt") is not None:
         reading["resetsAt"] = primary["resetsAt"]

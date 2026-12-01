@@ -110,7 +110,8 @@ def parse(payload, model=None):
         if window["percent"] < worst["percent"]:
             worst = window
     windows = [w for w in (
-        contract.window_of(window["label"], max(0, window["percent"]), 100) for window in reported
+        contract.window_of(window["label"], max(0, window["percent"]), 100, window["resets_at"])
+        for window in reported
     ) if w is not None]
     reading = {"remaining": max(0, worst["percent"])}
     reading["windows"] = windows

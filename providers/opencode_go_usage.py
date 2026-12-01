@@ -62,7 +62,7 @@ def parse(payload):
     reading = {
         "remaining": worst["remaining"],
         "windows": [
-            contract.window_of(window["name"], window["remaining"], window["capacity"])
+            contract.window_of(window["name"], window["remaining"], window["capacity"], window["reset_at"])
             for window in windows
         ],
         "detail": ", ".join(

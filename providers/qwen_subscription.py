@@ -159,13 +159,14 @@ def read_stats(options, key_id, key_secret):
         percent = percent_of(item)
         if percent is None:
             continue
-        window = contract.window_of(seat, percent, 100)
+        refresh = contract.js_number(contract.field(item, "SeatRefreshTime"))
+        reset_at = contract.iso_from_ms(refresh) if contract.is_finite(refresh) and refresh > 0 else None
+        window = contract.window_of(seat, percent, 100, reset_at)
         if window is not None:
             windows.append(window)
         total = contract.js_number(contract.field(item, "SeatCredits"))
         pieces.append(f"{seat} seat {percent:.1f}% left of {contract.num_text(total)} Credits")
-        refresh = contract.js_number(contract.field(item, "SeatRefreshTime"))
-        if contract.is_finite(refresh) and refresh > 0:
+        if reset_at is not None:
             resets.append(refresh)
     if not windows:
         raise contract.BalanceError(
