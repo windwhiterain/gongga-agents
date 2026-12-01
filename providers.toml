@@ -813,7 +813,19 @@ cache_ttl_tier = "隐式（唯一一档）"
   effective = "2026-10-15 00:00（北京时间）起生效，之前付费的调用方有保护"
   applies_to = ["step-5"]
   source = "https://platform.stepfun.com/docs/zh/step-plan/pricing"
-  note = "Step Plan 的剩余 credit 没有 API，只能控制台看；与按量余额是两份独立的账。"
+  note = "与按量余额是两份独立的账：按量看 /v1/accounts 的现金，套餐 credit 看本条 quota_query 脚本。"
+
+  [[route.quota_query]]
+  id = "step-plan-credit"
+  method = "GET"
+  url = "https://api.stepfun.com/step_plan/v1/usage"
+  auth = "bearer"
+  unit = "percent-left"
+  script = "providers/stepfun_plan.py"
+  script_env = "STEP_API_KEY"
+  source = "https://api.stepfun.com/step_plan/v1/usage —— 2026-12-01 本机 plan key 实测 200，返回 plan 与 quota.credit_buckets"
+  retrieved = "2026-12-01"
+  note = "credit_buckets[].total/remaining 是字符串大数（本机 Pro 8e9），脚本按 remaining/total 算剩余百分比；windows 为空所以只有一个窗口。expires_at_ms 是套餐到期不是滚动重置。端点不在公开 api-reference 里。"
 
 [[serving]]
 route = "stepfun"
