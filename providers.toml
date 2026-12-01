@@ -680,16 +680,20 @@ write_fee_estimate = "5m ¥20.00 / 1h ¥40.00（照 k3 抄，同权重同价；�
 
 
 [[model]]
-id = "step-5-preview"
-name = "Step 5 Preview"
+id = "step-5"
+name = "Step 5"
 tier = "pro"
 context = 1000000
 max_output = 64000
 modalities = ["text", "image", "video"]
-image_limits = "最多 60 张图；MP4 < 128MB"
-reasoning_levels = ["low", "medium", "high"]
+image_limits = "最多 60 张图（JPG/PNG/WebP/静态 GIF）；视频 URL/Base64/stepfile://，单个 MP4 < 128MB"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
+reasoning_default = "high"
 reasoning_field = { openai = "reasoning_effort", anthropic = "output_config.effort", responses = "reasoning.effort" }
-reasoning_note = "CoT 在 message.reasoning；要 reasoning_content 就加 reasoning_format:\"deepseek-style\"。Step 在这些路由上不用 thinking 字段。"
+reasoning_note = "正式版比 preview 多 xhigh / max 两档（preview 只到 high）。CoT 在 message.reasoning；要 reasoning_content 就加 reasoning_format:\"deepseek-style\"。Step 在这些路由上不用 thinking 字段。"
+note = "面向 Agentic Work 的旗舰正式版，2026-11-30 上线（本机 key 在官方 /v1/models 探到 step-5，created 1796019030）。官方称比 preview 少耗约 53% 输出 token；1M 上下文、64K 输出、文本/图片/视频输入。preview 的两个 ID 都还在且同价，本条只登记正式版。"
+source = "https://platform.stepfun.com/docs/zh/guides/models/step-5"
+retrieved = "2026-12-01"
 [model.params]
 unit = "billion"
 total = 600
@@ -734,7 +738,7 @@ homepage = "https://platform.stepfun.com"
 regions = "国内 api.stepfun.com/v1 · 国际 platform.stepfun.ai（Step Plan 的国际区是 api.stepfun.ai/step_plan）—— 两区 key 是否通用未验证"
 docs = "https://platform.stepfun.com/docs/zh/api-reference/intro"
 catalog = "https://api.stepfun.com/v1/models"
-catalog_verified = "2026-11-01 本机 key 探到 33 个：文本对话线仍是 step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，其余是 asr/tts/audio/image 的一套；另有 step-router-v1 —— 路由器不是它自己的模型，不收"
+catalog_verified = "2026-11-01 本机 key 探到 33 个：文本对话线是 step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，其余是 asr/tts/audio/image 的一套；另有 step-router-v1 —— 路由器不是它自己的模型，不收。2026-12-01 再探到 step-5（正式版，created 1796019030），与 preview 同价，本 roster 只登记正式版。"
 retrieved = "2026-10-22"
 
 # 缓存保留时间：官方文档只讲命中计价，不讲保留多久 —— 官方值是 unverified，估计值见下。
@@ -770,9 +774,9 @@ cache_ttl_tier = "隐式（唯一一档）"
   months_cny = { Mini = 49, Plus = 99, Pro = 199, Max = 699 }
   credits = "1 元 = 1,000,000 credit，周期末清零；加油包 ¥49/400M、¥99/1600M，有效 30 天"
   peak = { hours = [{ start = "09:00", end = "12:00" }, { start = "14:00", end = "18:00" }], days = ["workday"], credit_multiplier = 2.0 }
-  models = "Step Plan 官方只写适用 step-5-preview —— 套餐里没有别家的模型"
+  models = "Step Plan 适用 Step 5 与 Step 5 Preview（官方原文：通过 Step Plan 调用 Step 5 或 Step 5 Preview 时，Credit 消耗与调用时段有关）—— 套餐里没有别家的模型；本 roster 只登记正式版 step-5"
   effective = "2026-10-15 00:00（北京时间）起生效，之前付费的调用方有保护"
-  applies_to = ["step-5-preview"]
+  applies_to = ["step-5"]
   source = "https://platform.stepfun.com/docs/zh/step-plan/pricing"
 
   [[route.quota_query]]
@@ -787,16 +791,16 @@ cache_ttl_tier = "隐式（唯一一档）"
 
 [[serving]]
 route = "stepfun"
-model = "step-5-preview"
+model = "step-5"
 [serving.price]
 currency = "CNY"
 unit = "per_1m_tokens"
 input = 7.00
 output = 20.00
 cache_read = 0.70
-source = "https://platform.stepfun.com/docs/zh/guides/pricing/pricing/details"
-retrieved = "2026-10-22"
-note = "cache read 2026-10-14 00:30（北京时间）起从 ¥0.35 涨到 ¥0.70，之前付费的调用方有保护期。"
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+retrieved = "2026-12-01"
+note = "官方定价页把 step-5 与 step-5-preview 放在同一行，同为 7/0.70/20 元每百万 token。cache read 2026-10-14 00:30（北京时间）起从 ¥0.35 涨到 ¥0.70，此前已按量调用过 preview 的用户继续适用 ¥0.35，调用 step-5 时同样适用。"
 
 
 [[serving]]
@@ -2570,7 +2574,7 @@ model = "mimo-v2.6-pro"
 
 [[serving]]
 route = "opencode-go"
-model = "step-5-preview"
+model = "step-5"
 
 # ---------------------------------------------------------------------------
 # 本机自建：只在这台机器上成立（local 分支）
