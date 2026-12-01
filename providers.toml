@@ -2798,6 +2798,23 @@ cache_read = 0.30
 # price above is the peak rate, so `peak` states none of its own.
 [[serving]]
 route = "opencode-go"
+model = "deepseek-flash"
+wire_id = "deepseek-v4.1-flash"
+# Gateway tool dialect: the official route's deepseek_web_search / read_url are
+# not declared here, so do not inherit them.
+builtin_tools = []
+[serving.price]
+currency = "USD"
+unit = "per_1m_tokens"
+input = 0.15
+output = 0.60
+cache_read = 0.003
+source = "https://opencode.ai/zen/go/v1/models —— cost.text.input.price / output.price / input.cache.read"
+retrieved = "2026-12-01"
+note = "网关按 USD 计价；工作日若干 UTC 小时段有 2x 倍率（见 /models cost.multipliers），这里写基价，与其余 opencode-go serving 口径一致。"
+
+[[serving]]
+route = "opencode-go"
 model = "glm-5.2"
 
 
