@@ -1740,6 +1740,7 @@ output = 9.60
 source = "https://cloud.tencent.com/document/product/1823/130055"
 retrieved = "2026-11-17"
 note = "官方 TokenHub 按量刊例价：输入 2.4 / 输出 9.6 元每百万 Token；官方价目页未给缓存单价，故不写 cache_read。"
+cache_read = 0.30
 
 [[serving]]
 route = "tencent-tokenhub"
@@ -1752,6 +1753,7 @@ output = 9.60
 source = "https://cloud.tencent.com/document/product/1823/130055"
 retrieved = "2026-11-17"
 note = "官方 TokenHub 按量刊例价：输入 2.4 / 输出 9.6 元每百万 Token；官方价目页未给缓存单价，故不写 cache_read。"
+cache_read = 0.30
 
 [[serving]]
 route = "tencent-tokenhub"
@@ -1865,6 +1867,15 @@ model = "dots3-note-prev"
 # Apache 2.0 开源权重，2026-08-14 发布。
 
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.00
+output = 0.00
+cache_read = 0.00
+note = "官方当前免费（当前免费体验、暂不收费，恢复收费前提前告知）；恢复收费价输入 $0.14 / 输出 $0.28 每百万 token，缓存价未公布故写 0。https://dots.ai/platform/docs 2026-12-01 查"
+retrieved = "2026-12-01"
 [[model]]
 id = "glm-5.4"
 name = "GLM-5.4"
@@ -2511,29 +2522,107 @@ note = "套餐面扣的是订阅额度，没有每百万 token 的价目 —— 
 # 这一面没有可探的 /models，下面的 wire_id 全是文档口径、本机套餐 key 未逐个探，unverified。
 # 已在别家 roster 有事实的（GLM / DeepSeek）只写供给、用 wire_id 记千帆的 model 参数；
 # 千帆特有的两条（Light-DT / Kimi K2.6）在文件前面新建了 [[model]]。
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.00
+output = 8.00
+cache_read = 0.20
+source = "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya"
+retrieved = "2026-11-15"
+note = "表里是**刊例价**（高峰档）。同页还挂着限时 5 折活动价：高峰 1 / 0.1 / 4，空闲 0.5 / 0.05 / 2；活动没写截止日，所以不拿它当基数 —— 到期后按活动价做的估算会全部偏低一半。批量推理这一版没有报价。"
+# 峰谷按"每天"切，与 DeepSeek 的双峰不同：这里没有工作日例外，节假日白天也是高峰价。
+  [[serving.price.band]]
+  id = "peak"
+  hours = [{ start = "08:00", end = "22:00" }]
+  note = "每天 08:00-22:00，含周末与法定节假日；基价就是这一档，所以不另写数字"
+  source = "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya"
+  retrieved = "2026-11-15"
+    [[serving.price.band]]
+    id = "offpeak"
+    note = "每天 22:00-次日 08:00，刊例价为空闲价的一半"
+    input = 1.00
+    output = 4.00
+    cache_read = 0.10
+    source = "https://cloud.baidu.com/doc/qianfan/s/wmh4sv6ya"
+    retrieved = "2026-11-15"
 [[serving]]
 route = "qianfan-token-plan"
 model = "ernie-light-dt-1.0"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 0.80
+note = "百度千帆官方页 8 / 0.8 / 28 元每百万 token（2026-12-01 查）"
+retrieved = "2026-12-01"
 [[serving]]
 route = "qianfan-token-plan"
 model = "glm-5.3-flash"
 wire_id = "glm-5.3-flash"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.80
+output = 2.80
+cache_read = 0.23
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
 [[serving]]
 route = "qianfan-token-plan"
 model = "glm-5.3"
 wire_id = "glm-5.3"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+note = "缓存存储限时免费；不分输入区间，也没有峰谷。"
 [[serving]]
 route = "qianfan-token-plan"
 model = "glm-5.2"
 wire_id = "glm-5.2"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+note = "与 GLM-5.3 同价：贵不在参数，在后训练。要便宜档用 -flash。"
 [[serving]]
 route = "qianfan-token-plan"
 model = "kimi-k2.6"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.50
+output = 27.00
+cache_read = 1.10
+note = "Moonshot 官方 CNY 价 6.5 / 1.1 / 27 元每百万 token（platform.moonshot.cn/docs/pricing/chat，2026-12-01 查）"
+retrieved = "2026-12-01"
 [[serving]]
 route = "qianfan-token-plan"
 model = "deepseek-flash"
@@ -2543,6 +2632,16 @@ wire_id = "deepseek-v4.1-flash-1017"
 builtin_tools = []
 note = "千帆 model 参数是 deepseek-v4.1-flash-1017；roster 事实 deepseek-flash 就是 V4.1-Flash-1017（deepseek-v4-flash 是其退役别名）。"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.00              # cache miss
+output = 8.00
+cache_read = 0.04
+# 价目表只有这三栏；写入与存储没有列价，估计不计费（推断，未确认）。
+# Peak first: it is the narrow exception, and a band list is read in order.
+# Its prices are the base ones above, so it states none of its own.
 [[serving]]
 route = "qianfan-token-plan"
 model = "deepseek-v4-pro"
@@ -2551,6 +2650,15 @@ wire_id = "deepseek-v4-pro"
 # a supported tool type here.
 builtin_tools = []
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 9.00
+output = 27.00
+cache_read = 0.30
+# Peak first and the catch-all second: a band list is read in order, and the base
+# price above is the peak rate, so `peak` states none of its own.
 [[serving]]
 route = "qianfan-token-plan"
 model = "deepseek-flash"
@@ -2562,6 +2670,16 @@ note = "官方模型列表里 deepseek-v4-flash 与 -0731 是两个 id，都归 
 # ---------------------------------------------------------------------------
 # OpenCode Go：订阅制中转站，模型清单走 /models 动态发现，共享的模型只写一条供给
 # ---------------------------------------------------------------------------
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.00              # cache miss
+output = 8.00
+cache_read = 0.04
+# 价目表只有这三栏；写入与存储没有列价，估计不计费（推断，未确认）。
+# Peak first: it is the narrow exception, and a band list is read in order.
+# Its prices are the base ones above, so it states none of its own.
 [[route]]
 id = "opencode-go"
 name = "OpenCode Go"
@@ -2592,10 +2710,34 @@ retrieved = "2026-11-08"
 route = "opencode-go"
 model = "qwen3.8-max"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 12.00
+output = 36.00
+cache_read = 1.50                     # 隐式缓存命中
+cache_write = 15.00                   # 显式缓存创建
+cache_read_explicit = 1.00
+batch = { input = 6.00, output = 18.00 }
+source = "https://platform.qianwenai.com/docs/developer-guides/getting-started/model-prices"
+retrieved = "2026-10-22"
+note = "标价不区分忙闲；Token Plan 是订阅制，实际扣 Credits。百炼只对 DeepSeek 系做忙闲分段。"
 [[serving]]
 route = "opencode-go"
 model = "qwen3.8-flash"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.80
+output = 2.70
+cache_read = 0.10
+cache_write = 1.25
+cache_read_explicit = 0.10
+source = "https://platform.qianwenai.com/docs/developer-guides/getting-started/model-prices"
+retrieved = "2026-10-22"
 [[serving]]
 route = "opencode-go"
 model = "deepseek-v4-pro"
@@ -2603,38 +2745,131 @@ model = "deepseek-v4-pro"
 # `web_search`, which this gateway does not declare as a tool type.
 builtin_tools = []
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 9.00
+output = 27.00
+cache_read = 0.30
+# Peak first and the catch-all second: a band list is read in order, and the base
+# price above is the peak rate, so `peak` states none of its own.
 [[serving]]
 route = "opencode-go"
 model = "glm-5.2"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+note = "与 GLM-5.3 同价：贵不在参数，在后训练。要便宜档用 -flash。"
 [[serving]]
 route = "opencode-go"
 model = "glm-5.3"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+note = "缓存存储限时免费；不分输入区间，也没有峰谷。"
 [[serving]]
 route = "opencode-go"
 model = "glm-5.3-flash"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.80
+output = 2.80
+cache_read = 0.23
+cache_storage = 0.00                   # 元/百万 token/小时，现价限时免费
+cache_storage_unit = "per_1m_tokens_per_hour"
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
 [[serving]]
 route = "opencode-go"
 model = "hy3"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 1.00
+output = 4.00
+cache_read = 0.25
+source = "https://cloud.tencent.com/document/product/1823/130055"
+retrieved = "2026-10-22"
 [[serving]]
 route = "opencode-go"
 model = "hy4"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.00
+output = 18.00
+cache_read = 0.30
+source = "https://cloud.tencent.com/document/product/1823/130055"
+retrieved = "2026-11-04"
+note = "刊例价与 hy4-preview 持平，无峰谷分段。官方另给限时折扣：至 2026-12-31 23:59:59（北京时间）Hy4 按目录价 50% 结算，期满恢复；标价仍是刊例价。"
 [[serving]]
 route = "opencode-go"
 model = "hy4-preview"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 6.00
+output = 18.00
+cache_read = 0.30
+source = "https://cloud.tencent.com/document/product/1823/130055"
+retrieved = "2026-10-22"
+note = "平价，没有任何峰谷分段。"
 [[serving]]
 route = "opencode-go"
 model = "mimo-v2.6-flash"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 1.00
+output = 2.00
+cache_read = 0.02
+cache_write = 0.00                       # 限时免费
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+retrieved = "2026-10-22"
 [[serving]]
 route = "opencode-go"
 model = "mimo-v2.6-pro"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 3.00
+output = 6.00
+cache_read = 0.025
+cache_write = 0.00                       # 限时免费
+source = "https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go"
+retrieved = "2026-10-22"
 [[serving]]
 route = "opencode-go"
 model = "step-5"
@@ -2645,6 +2880,16 @@ model = "step-5"
 # `bonsai` 是 hosts 里的别名，`serve-bonsai.ps1` 是本机脚本。换一台机器都不成立，
 # 所以它不在上游 main 里。
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 7.00
+output = 20.00
+cache_read = 0.70
+source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+retrieved = "2026-12-01"
+note = "官方定价页把 step-5 与 step-5-preview 放在同一行，同为 7/0.70/20 元每百万 token。cache read 2026-10-14 00:30（北京时间）起从 ¥0.35 涨到 ¥0.70，此前已按量调用过 preview 的用户继续适用 ¥0.35，调用 step-5 时同样适用。"
 [[model]]
 id = "bonsai-2-27b"
 name = "Qwen3.8-27B ternary 1.5bit (PrismML fork)"
@@ -2690,6 +2935,15 @@ model = "bonsai-2-27b"
 
 # MiniCPM-V 4.7 35B-A3B on peer whiting_main: patched vLLM masks full-attention
 # layers only; linear-attention state is deliberately left unmasked. Backend port 8312.
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.00
+output = 0.00
+cache_read = 0.00
+note = "本机 llama.cpp 自建，运行不产生 provider 费用；0 是实际价格，不是缺项"
+retrieved = "2026-12-01"
 [[route]]
 id = "gongga-official"
 name = "gongga 官方免费端点"
@@ -2743,6 +2997,15 @@ prefix_cache_plan = false
 route = "gongga-official"
 model = "minicpm47-35b-a3b"
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.00
+output = 0.00
+cache_read = 0.00
+note = "本机自建，运行不产生 provider 费用；0 是实际价格，不是缺项"
+retrieved = "2026-12-01"
 [[model]]
 id = "minicpm5-2b"
 name = "MiniCPM5-2B (peer, dense 2.5B bf16, weights fully resident)"
@@ -2777,6 +3040,15 @@ model = "minicpm5-2b"
 # 套餐说明、credit 额度与 quota_query 仍写在各自原 route 的 [route.plan] 里。
 # ---------------------------------------------------------------------------
 
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.00
+output = 0.00
+cache_read = 0.00
+note = "本机自建，运行不产生 provider 费用；0 是实际价格，不是缺项"
+retrieved = "2026-12-01"
 [[route]]
 id = "zhipu-plan"
 name = "智谱 AI 开放平台（GLM Coding Plan）"

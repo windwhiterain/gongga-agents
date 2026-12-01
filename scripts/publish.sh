@@ -318,6 +318,14 @@ if [ "$shape" = plain ]; then
   exit 0
 fi
 
+# An unpriced serving is a broken roster: the server would guess a cache ratio.
+# Run the gate on the tree the operator is about to publish, before writing any
+# patch, so a failure leaves everything exactly where it was.
+step "price check"
+python3 "$here/check_prices.py" "$repo/providers.toml" ||
+  python "$here/check_prices.py" "$repo/providers.toml" ||
+  die "every serving must state input / output / cache_read"
+
 step "the patch"
 mkdir -p "$gitdir/publish"
 stamp=$(date +%Y%m%d-%H%M%S)
