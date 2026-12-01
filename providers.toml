@@ -777,7 +777,7 @@ cache_ttl_tier = "隐式（唯一一档）"
 id = "stepfun-plan"
 name = "阶跃星辰 StepFun（Step Plan 订阅）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 key_env = "STEP_API_KEY"
 homepage = "https://platform.stepfun.com"
 regions = "国内 api.stepfun.com/step_plan/v1 · 国际 api.stepfun.ai/step_plan —— 两区 key 是否通用未验证"
@@ -791,6 +791,12 @@ cache_ttl = "5 分钟（估 —— 与按量面同一套缓存机制）"
 cache_ttl_secs = 300
 cache_ttl_tier = "隐式（唯一一档）"
 
+  [[route.endpoint]]
+  id = "step-plan-responses"
+  api = "openai-responses"
+  base_url = "https://api.stepfun.com/step_plan/v1"
+  auth = "bearer"
+  note = "Step Plan 的 Responses 面，实测 200回显 step-5"
   [[route.endpoint]]
   id = "step-plan"
   api = "openai-completions"
@@ -3053,13 +3059,39 @@ cache_read = 0.00
 note = "本机自建，运行不产生 provider 费用；0 是实际价格，不是缺项"
 retrieved = "2026-12-01"
 [[route]]
+id = "zhipu-plan"
+name = "智谱 AI 开放平台（GLM Coding Plan）"
+kind = "vendor"
+api = "openai-responses"
+plan_kind = "coding_plan"
+key_env = "ZHIPUAI_API_KEY"
+note = "套餐专用可选项：与 zhipu 同一把 key，api 钉在 Responses 面（/api/v1/responses，实测套餐 key 200、回显 glm-5.4）。zhipu route 也列着 coding-plan 端点；本条让调用方显式选套餐面。"
+
+  [[route.endpoint]]
+  id = "coding-plan-responses"
+  api = "openai-responses"
+  base_url = "https://open.bigmodel.cn/api/v1"
+  auth = "bearer"
+  note = "Coding Plan 的 Responses 面；国际站 https://api.z.ai/api/v1"
+  [[route.endpoint]]
+  id = "coding-plan-openai"
+  api = "openai-completions"
+  base_url = "https://open.bigmodel.cn/api/coding/paas/v4"
+  auth = "bearer"
+
+[[route]]
 id = "xiaomi-mimo-plan"
 name = "小米 MiMo（Token Plan）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 key_env = "XIAOMI_API_KEY"
 note = "本机按量 key 打端点返回 401 Invalid API Key（2026-12-01 实测），需要 tp- 开头的套餐专用 key；补齐写进 ~/.agents/keys.toml 的 xiaomi-mimo-plan 一行。套餐 credit 详见 xiaomi-mimo route 的 [route.plan]。"
 
+  [[route.endpoint]]
+  id = "token-plan-responses"
+  api = "openai-responses"
+  base_url = "https://token-plan-cn.xiaomimimo.com/v1"
+  auth = "bearer"
   [[route.endpoint]]
   id = "token-plan-cn"
   api = "openai-completions"
@@ -3070,10 +3102,15 @@ note = "本机按量 key 打端点返回 401 Invalid API Key（2026-12-01 实测
 id = "tencent-tokenhub-plan"
 name = "腾讯云 TokenHub（Token Plan）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 key_env = "TENCENT_API_KEY"
 note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订阅 key；补齐写进 ~/.agents/keys.toml 的 tencent-tokenhub-plan 一行。Anthropic 面是 https://tokenhub.tencentmaas.com/plan/anthropic。套餐说明见 tencent-tokenhub route。"
 
+  [[route.endpoint]]
+  id = "openai-plan-responses"
+  api = "openai-responses"
+  base_url = "https://tokenhub.tencentmaas.com/plan/v3"
+  auth = "bearer"
   [[route.endpoint]]
   id = "openai-plan"
   api = "openai-completions"
@@ -3084,10 +3121,15 @@ note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订�
 id = "minimax-cn-plan"
 name = "MiniMax（M Plan）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 key_env = "MINIMAX_CN_API_KEY"
-note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计费；这条把 api 钉在 openai-completions 上，让套餐面显式可选。本机同一把 key 两面都 200（2026-12-01 实测）。套餐说明见 minimax-cn route 的 [route.plan]。"
+note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计费；本机同一把 key 两面都 200（2026-12-01 实测）。套餐说明见 minimax-cn route 的 [route.plan]。"
 
+  [[route.endpoint]]
+  id = "token-plan-responses"
+  api = "openai-responses"
+  base_url = "https://api.minimax.cn/v1"
+  auth = "bearer"
   [[route.endpoint]]
   id = "token-plan"
   api = "openai-completions"
@@ -3098,11 +3140,16 @@ note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计
 id = "bytedance-ark-plan"
 name = "字节跳动 火山方舟（Coding Plan）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 plan_kind = "coding_plan"
 key_env = "ARK_API_KEY"
 note = "本机还没有这把 key；补齐写进 ~/.agents/keys.toml 的 bytedance-ark 一行。同一把 key 可打按量与套餐面，靠 base_url 区分。Anthropic 面是 https://ark.cn-beijing.volces.com/api/coding。套餐说明见 bytedance-ark route 的 [route.plan]。"
 
+  [[route.endpoint]]
+  id = "coding-responses"
+  api = "openai-responses"
+  base_url = "https://ark.cn-beijing.volces.com/api/coding/v3"
+  auth = "bearer"
   [[route.endpoint]]
   id = "coding-openai"
   api = "openai-completions"
@@ -3221,3 +3268,40 @@ cache_storage_unit = "per_1m_tokens_per_hour"
 source = "https://docs.volcengine.com/docs/ark/model-pricing"
 retrieved = "2026-11-01"
 note = "与 2.1-pro 同价：贵在迭代速度而不是参数。"
+
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.4"
+[serving.price]
+currency = "CREDIT"
+unit = "per_10k_tokens"
+input = 4.60
+output = 16.00
+cache_read = 1.16
+source = "https://docs.bigmodel.cn/cn/coding-plan/overview#积分抵扣计算方式"
+retrieved = "2026-11-30"
+note = "Coding Plan 积分抵扣系数；套餐 key 调 /api/v1/responses 实测 200。"
+
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.3"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 8.00
+output = 28.00
+cache_read = 2.00
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
+
+[[serving]]
+route = "zhipu-plan"
+model = "glm-5.3-flash"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 0.80
+output = 2.80
+cache_read = 0.23
+source = "https://docs.bigmodel.cn/cn/guide/start/pricing"
+retrieved = "2026-11-01"
