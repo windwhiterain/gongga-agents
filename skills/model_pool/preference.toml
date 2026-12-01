@@ -56,5 +56,6 @@ test = 0.0
 "bytedance-ark/doubao-seed-2-1-lite-260915" = 1.0
 # OpenCode Go 中转（同一把 key 走订阅，额度由 /zen/go/v1/usage 读）
 "opencode-go/deepseek-v4-pro" = 1.0
+"opencode-go/deepseek-v4.1-flash" = 1.0
 "opencode-go/step-5" = 1.0
 "opencode-go/glm-5.3" = 1.0
