@@ -96,16 +96,9 @@ timezone = "Asia/Shanghai"
 # 现在只有方舟与智谱的价目表带存储项（都是"元/百万 token/小时"）；其余各家的价格表里没有
 # 这一栏，所以那些模型不写 cache_storage —— 没写不等于免费，只等于没人公布。
 #
-# 等效价格：价格是广义的，没有免费模型，只有不收钱的模型 —— 它仍然花时间、占着机器。
-# 所以 `input` / `output` / `cache_read` 三个数都必须 > 0；写 0 和没填一样，服务端拒绝
-# 这个模型（没有 fallback，它不猜），`scripts/check_prices.py` 也 exit 1。一个 0 价的
-# serving 记**等效价格**，并在 `note` 里注明原始数据和换算标准。两种等效法：
-#
-#   本机 / 自建   按时间记：currency = "s"，数字是「这张卡被占用的秒数 / 每百万 token」。
-#                 input 是预填的时间，output 是解码的时间，cache_read 按输入价的一成记。
-#                 时间和算力占用是同一段时间，这一个数两者都算了。
-#   官方限时免费  按它公布的恢复收费价记，货币照它自己的；缓存价没公布就按输入价的一成记
-#                 （DeepSeek、MiniMax、百炼公布的命中价都是这个比例），note 里写明是估的。
+# 价格：`input` / `output` / `cache_read` 三个数必须写，且不能为负。0 是合法价格——免费就写 0，
+# 服务端接受（input 与 cache_read 都是 0 的行，缓存计划按固定比率比较），`scripts/check_prices.py`
+# 只拒绝缺项和负数。本机 / 自建的 serving 也写 0，不按时间折算。
 
 [[model]]
 id = "deepseek-flash"
@@ -1892,7 +1885,7 @@ route = "dots-studio"
 model = "dots3-note-prev"
 # 官方价目页 https://dots.ai/platform/docs （2026-11-17 取）只列美元（输入 0.14 / 输出 0.28
 # 每百万 Token），没有人民币价；当前免费体验、暂不收费，恢复收费前官网会提前通知。
-# 按等效价格记它公布的恢复收费价，货币照它自己的美元，不做汇率换算。
+# 这里按它公布的收费价记，货币照它自己的美元，不做汇率换算。
 # Apache 2.0 开源权重，2026-08-14 发布。
 
 
@@ -1903,7 +1896,7 @@ unit = "per_1m_tokens"
 input = 0.14
 output = 0.28
 cache_read = 0.014
-note = "等效价格。原始数据：官方当前免费（当前免费体验、暂不收费，恢复收费前提前告知），2026-12-01 查。换算标准：按它公布的恢复收费价记，输入 $0.14 / 输出 $0.28 每百万 token；缓存价官方未公布，按输入价的一成记 $0.014（估）。https://dots.ai/platform/docs"
+note = "官方当前免费（当前免费体验、暂不收费，恢复收费前提前告知），2026-12-01 查。数值取它公布的收费价：输入 $0.14 / 输出 $0.28 每百万 token；缓存价官方未公布，按输入价的一成记 $0.014（估）。https://dots.ai/platform/docs"
 retrieved = "2026-12-01"
 [[model]]
 id = "glm-5.4"
@@ -2996,12 +2989,12 @@ model = "bonsai-2-27b"
 # layers only; linear-attention state is deliberately left unmasked. Backend port 8312.
 
 [serving.price]
-currency = "s"
+currency = "CNY"
 unit = "per_1m_tokens"
-input = 660
-output = 25000
-cache_read = 66
-note = "等效价格，按时间记。原始数据：0（本机 llama.cpp 自建，不收 provider 费用——0 不是价格）。换算标准：这张卡被占用的秒数 / 每百万 token，估（guess）：预填约 1500 tok/s → 660 s，解码约 40 tok/s → 25000 s，命中按输入价一成记 66 s"
+input = 0
+output = 0
+cache_read = 0
+note = "本机自建，不收费：0 就是价格本身。"
 retrieved = "2026-12-01"
 [[route]]
 id = "gongga-official"
@@ -3058,12 +3051,12 @@ model = "minicpm47-35b-a3b"
 
 
 [serving.price]
-currency = "s"
+currency = "CNY"
 unit = "per_1m_tokens"
-input = 3300
-output = 100000
-cache_read = 330
-note = "等效价格，按时间记。原始数据：0（本机自建，不收 provider 费用——0 不是价格）。换算标准：这张卡被占用的秒数 / 每百万 token，估（guess）：专家层在 CPU offload，预填约 300 tok/s → 3300 s，解码约 10 tok/s → 100000 s，命中按输入价一成记 330 s"
+input = 0
+output = 0
+cache_read = 0
+note = "本机自建，不收费：0 就是价格本身。"
 retrieved = "2026-12-01"
 [[model]]
 id = "minicpm5-2b"
@@ -3101,12 +3094,12 @@ model = "minicpm5-2b"
 
 
 [serving.price]
-currency = "s"
+currency = "CNY"
 unit = "per_1m_tokens"
-input = 330
-output = 20000
-cache_read = 33
-note = "等效价格，按时间记。原始数据：0（本机自建，不收 provider 费用——0 不是价格）。换算标准：这张卡被占用的秒数 / 每百万 token，估（guess）：2.5B bf16 全驻显存，预填约 3000 tok/s → 330 s，解码约 50 tok/s → 20000 s，命中按输入价一成记 33 s"
+input = 0
+output = 0
+cache_read = 0
+note = "本机自建，不收费：0 就是价格本身。"
 retrieved = "2026-12-01"
 [[route]]
 id = "zhipu-plan"

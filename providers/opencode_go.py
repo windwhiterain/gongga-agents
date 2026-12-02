@@ -58,16 +58,31 @@ def convert(entry):
         "modalities": modalities,
         "reasoning_levels": list(reasoning.get("effort") or []),
     }
-    price = {}
-    if input_cost.get("price") is not None:
-        price["input"] = input_cost["price"]
-    if cache.get("read") is not None:
-        price["cache_read"] = cache["read"]
-    if (cost.get("output") or {}).get("price") is not None:
-        price["output"] = cost["output"]["price"]
-    if price:
-        model["price"] = price
+    # A price is three rates or none: the server's `Price` has no optional field,
+    # so a partial dict fails serde and costs every model the script found, not
+    # just the one without a rate. Zero is a real rate here -- the relay does sell
+    # free rows -- and the server reads an all-zero price at its own equivalent
+    # ratio, which is what lets a free model carry a planned prefix.
+    rated = (input_cost.get("price"), cache.get("read"), (cost.get("output") or {}).get("price"))
+    stated = all(
+        isinstance(rate, (int, float)) and not isinstance(rate, bool) and rate >= 0
+        for rate in rated
+    )
+    if stated:
+        model["price"] = {"input": rated[0], "cache_read": rated[1], "output": rated[2]}
     return model
+
+
+def speaks_text(entry):
+    """Whether the harness can drive this model at all: it answers in text.
+
+    The catalogue also lists the relay's embeddings and its `decision` helpers
+    (modalities.output = ["embedding"] / ["decision"]). They are not something a
+    turn can be sent to, and the server speaks only the Responses shape, so they
+    stay out of the list rather than in it as rows that fail when picked.
+    """
+    outputs = (entry.get("modalities") or {}).get("output") or []
+    return "text" in outputs
 
 
 def fetch_models(key):
@@ -92,7 +107,7 @@ def main():
     except Exception as error:  # network or decode: the server records the failure
         print("cannot read models: " + str(error), file=sys.stderr)
         return 1
-    models = [convert(entry) for entry in entries if entry.get("id")]
+    models = [convert(entry) for entry in entries if entry.get("id") and speaks_text(entry)]
     print(json.dumps(models, ensure_ascii=False))
     return 0
 
