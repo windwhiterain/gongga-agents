@@ -1,0 +1,30 @@
+# A language declares the manifests that make a project speak it, then the servers
+# that may serve one that does, in the order to try them. A server is started exactly
+# as its command says; the project may name one of these names in .agents/lsp.toml.
+
+[languages.rust]
+manifests = ["Cargo.toml"]
+ls = [{ name = "rust-analyzer", command = ["rust-analyzer"] }]
+
+[languages.python]
+manifests = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"]
+ls = [
+  { name = "ty", command = ["ty", "server"] },
+  { name = "pyright", command = ["pyright-langserver", "--stdio"] },
+  { name = "pylsp", command = ["pylsp"] },
+]
+
+[languages.typescript]
+manifests = ["package.json"]
+ls = [
+  { name = "typescript-language-server", command = ["typescript-language-server", "--stdio"] },
+  { name = "vtsls", command = ["vtsls", "--stdio"] },
+]
+
+[languages.go]
+manifests = ["go.mod"]
+ls = [{ name = "gopls", command = ["gopls"] }]
+
+[languages.cpp]
+manifests = ["CMakeLists.txt", "compile_commands.json"]
+ls = [{ name = "clangd", command = ["clangd"] }]

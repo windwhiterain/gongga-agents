@@ -1,6 +1,6 @@
 # gongga-agents
 
-社区共建的「机器无关」内容仓库：一份 provider 目录，加上查额度用的脚本。
+社区共建的「机器无关」内容仓库：一份 provider 目录、一份 language server 目录，以及独立的 LSP daemon。
 gongga 启动时把它 clone 到 `~/.agents/gongga-agents/`，以后按层读。
 
 ## 布局
@@ -11,9 +11,47 @@ gongga 启动时把它 clone 到 `~/.agents/gongga-agents/`，以后按层读。
 gongga-agents/
   providers.toml   # provider 目录：端点、模型、上下文、模态、思考等级、价格、额度查询
   providers/       # 额度查询脚本（quota_query.script 引用）与分时价格计算（price.py）
+  language-servers.toml # 语言 → 候选 language server（按顺序）→ 启动命令
+  gongga_lsp/      # 独立 LSP daemon、客户端、CLI 与 IDE stdio proxy
   skills/          # model_pool 等技能（`~/.agents/skills/*` 指向这里）
   scripts/         # publish.sh：把主检出里还没提交的改动做成一次公开提交
+  pyproject.toml   # 安装 gongga_lsp 与 gongga-lsp 命令
 ```
+
+## Standalone LSP daemon
+
+The `gongga_lsp` Python package owns one detached language-server process per
+canonical project root and language. Gongga, other harnesses, and IDEs attach to
+the same daemon, so they share open documents, document versions, requests, and
+the latest diagnostics. The daemon is independent of Gongga server restarts and
+session or channel cancellation.
+
+`gongga-lsp create` and `gongga-lsp close` are lifecycle signals: they return after
+spawning or signalling the daemon, without waiting for language-server
+initialization or process exit. Use the explicit client-side waits when needed:
+
+```text
+gongga-lsp create --project <root> --language rust
+gongga-lsp wait-ready --project <root> --language rust
+gongga-lsp request --project <root> --language rust textDocument/definition <params-json>
+gongga-lsp rename --project <root> --language rust --path src/lib.rs --line 12 --at symbol --new-name replacement
+gongga-lsp close --project <root> --language rust
+gongga-lsp wait-closed --project <root> --language rust
+gongga-lsp proxy --project <root> --language rust
+```
+
+`request` synchronizes every local `file://` URI found in its parameters from disk
+before sending the request. `rename` accepts exactly one of `--at <unique-symbol>`
+or `--column <1-based-column>`; `--path` is resolved against `--cwd`, and `--uri`
+is an alternative. It reads and validates every WorkspaceEdit target before
+changing any file and reports the changed file URIs.
+
+The community `language-servers.toml` remains the single public server registry.
+`GONGGA_AGENTS_DIR` selects another community checkout. Daemon records live under
+`%LOCALAPPDATA%/gongga/lsp` on Windows and
+`$XDG_CACHE_HOME/gongga/lsp` (or `~/.cache/gongga/lsp`) on Unix; each record is keyed
+by the canonical project root and language and includes a loopback endpoint and
+per-daemon token.
 
 ### 技能是 Python 包
 
