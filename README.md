@@ -13,7 +13,7 @@ gongga-agents/
   providers/       # 额度查询脚本（quota_query.script 引用）与分时价格计算（price.py）
   language-servers.toml # 语言 → 候选 language server（按顺序）→ 启动命令
   gongga_lsp/      # 独立 LSP daemon、客户端、CLI 与 IDE stdio proxy
-  skills/          # model_pool 等技能（`~/.agents/skills/*` 指向这里）
+  skills/          # model_pool、lsp 等技能（`~/.agents/skills/*` 指向这里）
   scripts/         # publish.sh：把主检出里还没提交的改动做成一次公开提交
   pyproject.toml   # 安装 gongga_lsp 与 gongga-lsp 命令
 ```

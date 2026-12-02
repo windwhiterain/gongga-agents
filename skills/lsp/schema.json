@@ -1,0 +1,40 @@
+{
+  "functions": {
+    "close": {
+      "properties": {
+        "cwd": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "language"
+      ],
+      "type": "object"
+    },
+    "create": {
+      "properties": {
+        "cwd": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "language"
+      ],
+      "type": "object"
+    }
+  }
+}
