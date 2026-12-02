@@ -2926,13 +2926,6 @@ retrieved = "2026-10-22"
 route = "opencode-go"
 model = "step-5"
 
-# ---------------------------------------------------------------------------
-# 本机自建：只在这台机器上成立（local 分支）
-# ---------------------------------------------------------------------------
-# `bonsai` 是 hosts 里的别名，`serve-bonsai.ps1` 是本机脚本。换一台机器都不成立，
-# 所以它不在上游 main 里。
-
-
 [serving.price]
 currency = "CNY"
 unit = "per_1m_tokens"
@@ -2942,60 +2935,6 @@ cache_read = 0.70
 source = "https://platform.stepfun.com/docs/zh/guides/pricing/details"
 retrieved = "2026-12-01"
 note = "官方定价页把 step-5 与 step-5-preview 放在同一行，同为 7/0.70/20 元每百万 token。cache read 2026-10-14 00:30（北京时间）起从 ¥0.35 涨到 ¥0.70，此前已按量调用过 preview 的用户继续适用 ¥0.35，调用 step-5 时同样适用。"
-[[model]]
-id = "bonsai-2-27b"
-name = "Qwen3.8-27B ternary 1.5bit (PrismML fork)"
-tier = "test"
-context = 49152
-max_output = 24576
-modalities = ["text"]
-reasoning_levels = ["off", "high"]
-compat = { supports_store = false, supports_strict_mode = false, supports_developer_role = false, max_tokens_field = "max_tokens", thinking_format = "qwen-chat-template", requires_reasoning_content_on_assistant_messages = true, supports_reasoning_effort = false }
-note = "id 不参与路由：llama.cpp 只加载一个模型，不校验请求里的 model。effort 映射成 null/非空，因为 enable_thinking 取 !!effort。"
-
-[model.params]
-unit = "billion"
-total = 27
-active = 27
-note = "dense ternary build, so every parameter is active"
-source = "local build: the model's own name states Qwen3.8-27B"
-retrieved = "2026-10-31"
-
-[[route]]
-id = "local-qwen3"
-name = "本机 Ternary Bonsai 2 27B（Qwen3.8-27B 三值 1.5bit）"
-kind = "local"
-key_env = "BONSAI_API_KEY"
-base_url = "http://bonsai:8899/v1"
-served_by = "serve-bonsai.ps1"
-note = "A/B 两台机器上 `bonsai` 解析到不同地址：A 指 127.0.0.1，B 指 A 的局域网地址。配置两边逐字节相同，换机只改 hosts。"
-
-  [[route.endpoint]]
-  id = "openai"
-  api = "openai-completions"
-  base_url = "http://bonsai:8899/v1"
-  auth = "bearer"
-
-  [[route.quota_query]]
-  id = "none"
-  available = false
-  note = "本机自建，无额度概念。"
-
-[[serving]]
-route = "local-qwen3"
-model = "bonsai-2-27b"
-
-# MiniCPM-V 4.7 35B-A3B on peer whiting_main: patched vLLM masks full-attention
-# layers only; linear-attention state is deliberately left unmasked. Backend port 8312.
-
-[serving.price]
-currency = "CNY"
-unit = "per_1m_tokens"
-input = 0
-output = 0
-cache_read = 0
-note = "本机自建，不收费：0 就是价格本身。"
-retrieved = "2026-12-01"
 [[route]]
 id = "gongga-official"
 name = "gongga 官方免费端点"
@@ -3017,6 +2956,8 @@ note = "社区共用，免费。请求走一台家用机器，请开流式（str
   available = false
   note = "免费端点，无额度概念。"
 
+# MiniCPM-V 4.7 35B-A3B on peer whiting_main: patched vLLM masks full-attention
+# layers only; linear-attention state is deliberately left unmasked. Backend port 8312.
 # The peer holds two models on one 8 GB card. The tunnel lands on the rig, which
 # swaps only when idle: the model named in the body decides what is resident, and
 # a request for the other one while anything runs gets 503 with Retry-After.

@@ -233,7 +233,7 @@ roster 里的 `key = "..."` 会被**忽略**：roster 是 git 检出，写进去
 `~/.agents/gongga-agents/providers.toml` 这个路径上的那个文件，机器侧 skill 是
 `~/.agents/skills/*` 指向 `gongga-agents/skills/` 的软链。所以主检出一旦切到 `main`、
 detach 到某个中间提交、或者停在 rebase 的冲突态，这台机器当场就在用上游的 roster 跑：本机条目
-（内网 `base_url`、`local-qwen3`）和本机的 skill 一起消失，**而且没有任何报错**，只是下几次请求
+（内网 `base_url`、本机 `kind = "local"` 路由）和本机的 skill 一起消失，**而且没有任何报错**，只是下几次请求
 少几个模型。更糟的是整点同步也停了：服务端只在 `local` 是检出分支时才把它 rebase
 （`crates/server/src/agents.rs` 的 `rebase_local`），检出在别处就整段跳过 —— 你以为它在跟进上游，
 其实它一动不动。
