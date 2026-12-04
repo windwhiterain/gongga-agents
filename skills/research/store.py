@@ -180,6 +180,42 @@ def skip_row(connection, arxiv_id, why):
     connection.commit()
 
 
+def adopt(connection, row, status=FETCHED):
+    """Give this topic a paper another topic found, keeping what that topic learned.
+
+    # Invariant
+
+    A row this topic already holds is not touched: what the target read is not undone by
+    another field's copy of the same paper. The source's tier, path, categories and
+    timestamps travel, so `pending` can name the file and `digest` knows what the paper
+    was read from; `in_degree` does not, because "how much this field cites it" is the
+    target's own question and its own edges answer it.
+    """
+    if work(connection, row["arxiv_id"]) is not None:
+        return False
+    connection.execute(
+        """INSERT INTO works(arxiv_id, title, published, status, tier, path, in_degree,
+                             digest, first_seen, fetched_at, primary_category, categories,
+                             keywords, note)
+           VALUES(?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?, '')""",
+        (
+            row["arxiv_id"],
+            row["title"],
+            row["published"],
+            status,
+            row["tier"],
+            row["path"],
+            row["first_seen"],
+            row["fetched_at"],
+            row["primary_category"],
+            row["categories"],
+            row["keywords"],
+        ),
+    )
+    connection.commit()
+    return True
+
+
 def set_digest(connection, arxiv_id, fields):
     """Store a digest as one JSON object and call the row read."""
     connection.execute(

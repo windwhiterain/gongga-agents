@@ -479,6 +479,54 @@ def skip(topic, arxiv_id, why):
     return f"{arxiv_id} skipped: {said}"
 
 
+def move(topic, arxiv_id, to, why):
+    """Hand a paper this topic cannot keep to the topic that should have it.
+
+    Contract: the reader that screens a paper is the one that can see it is filed under
+    the wrong field, so "real, but not mine" has to be an answer it can give. This
+    topic's row becomes `skipped` with a note naming the target, so no turn is owed for it
+    here again; the target gains the row if it holds none, at `fetched`, keeping the
+    source's tier, path, categories and fetch time, and keeps what it already holds
+    otherwise. No digest travels: a digest's `relation` is written against one topic, so
+    the target's reader writes its own.
+
+    A digested row is refused. A digest is the record of a read that happened and this
+    index never lowers one, so a paper can be handed on only before it is digested --
+    which is the order a screening reader works in.
+    """
+    _, connection, _ = _index(topic)
+    row = store.work(connection, arxiv_id)
+    if row is None:
+        raise ValueError(f"{arxiv_id} is not in this topic's index: `find` it first")
+    said = " ".join(str(why or "").split())
+    if not said:
+        raise ValueError(
+            "move needs a reason: why does this paper belong to another topic"
+        )
+    target = " ".join(str(to or "").split())
+    if not target:
+        raise ValueError("move needs `to`: the topic this paper belongs to")
+    if target == topic:
+        raise ValueError(f"move needs another topic: {arxiv_id} is already in {topic}")
+    if target not in interests.load():
+        raise ValueError(f"{target} is not a topic this home watches")
+    if row["status"] == store.DIGESTED:
+        raise ValueError(
+            f"{arxiv_id} is already digested in {topic}: a digest is the record of a "
+            "read, and this index never lowers one, so hand a paper on before "
+            "digesting it"
+        )
+    _, elsewhere, _ = _index(target)
+    held = store.work(elsewhere, arxiv_id)
+    if held is None:
+        store.adopt(elsewhere, row)
+        landed = f"now {target}'s to read"
+    else:
+        landed = f"{target} already holds it as {held['status']}, left alone"
+    store.skip_row(connection, arxiv_id, f"moved to {target}: {said}")
+    return f"{arxiv_id} moved {topic} -> {target} ({landed}): {said}"
+
+
 def round(topic, papers=4):
     """One round of a topic: everything that needs no model, in one call.
 
@@ -522,8 +570,12 @@ def round(topic, papers=4):
             lines.append(f"  references not read: {failed}")
     lines.append(survey(topic))
     lines.append(
-        "now read those files and answer one of two ways per paper: "
-        f"digest('{topic}', id, ...) or skip('{topic}', id, why)"
+        "now read those files and answer each one once: "
+        f"digest('{topic}', id, ...) when it belongs to this field, "
+        f"skip('{topic}', id, why) when it does not, and -- when the paper is real but "
+        f"was found by the wrong field -- move('{topic}', id, to=<topic>, why) so the "
+        "topic that should have it reads it instead. Judging that misfiling is part of "
+        "screening a paper, not a separate pass."
     )
     return "\n".join(lines)
 

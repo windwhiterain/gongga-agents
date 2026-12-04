@@ -29,6 +29,7 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 | `survey(topic)` | 把索引摆成写综述用的材料 | 无 | 0.0s |
 | `status(topic)` | 这个 topic 的整体状态 | 无 | 0.0s |
 | `skip(topic, arxiv_id, why)` | 读完判定不相关，记下理由，以后不再排 | 无 | 0.0s |
+| `move(topic, arxiv_id, to, why)` | 读完判定**归错了类**：这篇是真的，但不是这个 topic 的。本 topic 记为 `skipped`（理由里写明去向），目标 topic 拿到这一行并排进它的队列 | 无 | 0.0s |
 | **`round(topic, papers=4)`** | **一键一轮**：find → 刷分类 → 取队首 N 篇源 → 建边 → 重画材料，交回工作清单 | 有 | ~10s |
 | **`daily()`** | 对每个到点的 topic 各问一次 arXiv，不下载论文 | 有 | ~5s |
 
@@ -41,8 +42,18 @@ compatibility: 需要 `pandoc` 3.x（公式保真的那一步）与 Python 3.11+
 1. **领域**：`categories` 决定问哪些格子（查询里的 `cat:`），`primary` 只收主分类对得上的。
    它保的是门类，不是方向——同一个 cs.LG 里既有造数据的论文，也有扩散模型。
 2. **词**：查询是词的合取，`must` / `reject` 再看标题。两样都是机械判定，不读论文。
-3. **agent 审核**：读完由模型判。相关就 `digest`，不相关就 `skip(topic, id, why)`。
+3. **agent 审核**：读完由模型判。相关就 `digest`，不相关就 `skip(topic, id, why)`，
+   **真是好论文但归错了类就 `move(topic, id, to=<别的 topic>, why)`**。
    **理由必填**：一个没人解释过的拒绝就是一个洞，下一个人分不清"重复"和"误判"。
+
+**判归错类是初筛的一部分，不是另一道工序。** 做初筛的那个 agent 是唯一同时读得到这篇正文、
+又看得到它落在哪个队列的人：它读得出来「这篇确实好，但它是造数据的，不是造基准的」。所以它
+必须把这件事当成自己的一道判定，和"相关/不相关"同时给出；否则一篇论文会因为它先被错误的
+topic 的查询捞到，就在整份索引里消失（`skip` 只解决本 topic，不解决这个）。`move` 不搬 digest：
+`relation` 是写给某一个 topic 的，所以目标 topic 的读者自己写。
+
+**已经 `digest` 的行不能 `move`。** digest 是"读过"的记录，索引从不把 digest 降级（见
+`store._migrate`），所以改判必须发生在 digest 之前——这也正是初筛的次序。
 
 ```
 due(topic)            周期没到就 wait，到了就往下
@@ -51,7 +62,7 @@ pending(topic)        挑一篇
 read(topic, id)       → raw/<id>/paper.md
 expand(topic, id)     参考文献入队（13/29 条能解析成 arXiv 号是正常比例）
 resolve(topic)        每轮解几条只有标题的
-digest / skip         模型判：相关写七字段，不相关写理由
+digest / skip / move  模型判：相关写七字段，不相关写理由，归错类就交给该去的那个 topic
 survey(topic)         → <topic>/survey-material.md，然后由模型写散文
 ```
 
