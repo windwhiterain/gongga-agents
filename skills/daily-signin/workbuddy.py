@@ -315,6 +315,48 @@ def claim():
     return _check(claim_today=True)
 
 
+def client_executable():
+    """The client's own program, which is the only thing that can claim for itself."""
+    for path in _client_binaries():
+        return path
+    raise LookupError(
+        "the WorkBuddy client is not installed, and it is the only thing that can mint the "
+        "check-in's device token: install it and sign in once")
+
+
+def running():
+    """Whether the client is already up, asked of the process table."""
+    name = os.path.basename(client_executable())
+    if os.name == "nt":
+        finished = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/NH"],
+                                  capture_output=True, text=True)
+        return name.lower() in (finished.stdout or "").lower()
+    finished = subprocess.run(["pgrep", "-f", name], capture_output=True, text=True)
+    return finished.returncode == 0
+
+
+def launch():
+    """Start the client in the background, which is what makes a check-in possible.
+
+    # Contract
+
+    Detached, so the daily run ends whether or not the client does. A client already
+    running is left alone: two instances would fight over the same session file, and the
+    one already up will check in on its own.
+    """
+    executable = client_executable()
+    if running():
+        return {"started": False, "already_running": True, "path": executable, "pid": None}
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    process = subprocess.Popen([executable], cwd=os.path.dirname(executable),
+                               creationflags=flags, close_fds=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    return {"started": True, "already_running": False, "path": executable, "pid": process.pid}
+
+
 def refusal(code, explained):
     """Why the billing endpoint said no, told apart by whether it spoke JSON.
 
@@ -328,12 +370,31 @@ def refusal(code, explained):
     if explained:
         return {"result": "NO_SESSION",
                 "report": f"the WorkBuddy session was refused (HTTP {code})"}
-    return {"result": "NO_AUTH",
+    return {"result": "NO_AUTH", "needs_client": True,
             "report": ("the billing endpoint stopped the request before the service saw it: "
                        f"HTTP {code}, an HTML page rather than JSON. The check-in route asks for "
-                       "`X-Device-Token`, which only the running WorkBuddy client mints -- "
-                       "claim today inside the client, or let the client itself do the daily "
-                       "check-in")}
+                       "`X-Device-Token`, which only the running WorkBuddy client mints")}
+
+
+def hand_to_client():
+    """Start the client and report that the claim is now its own to make.
+
+    # Contract
+
+    This run cannot confirm the claim: nothing but the client can read the check-in panel,
+    and it has just been started rather than watched. The answer says exactly that instead
+    of claiming a credit nobody has seen.
+    """
+    try:
+        started = launch()
+    except (LookupError, OSError) as error:
+        return 1, {"result": "NO_AUTH", "report": str(error)}
+    if started["already_running"]:
+        return 0, {"result": "LAUNCHED",
+                   "report": "the client is already running and claims on its own; this run cannot see it"}
+    return 0, {"result": "LAUNCHED", "pid": started["pid"],
+               "report": (f"started the client (pid {started['pid']}) to claim for itself; "
+                          "this run cannot confirm the claim")}
 
 
 def _facts(panel):
@@ -354,7 +415,8 @@ def _check(claim_today):
     if code == -1:
         return 1, {"result": "NETWORK", "report": f"workbuddy status unreachable: {panel.get('error', '')}"}
     if code in (401, 403):
-        return 1, refusal(code, explained)
+        answer = refusal(code, explained)
+        return (1, answer) if not (claim_today and answer.get("needs_client")) else hand_to_client()
     if not 200 <= code < 300 or not isinstance(panel, dict):
         return 1, {"result": "ERROR", "report": f"workbuddy status answered HTTP {code}"}
     if panel.get("active") is False:

@@ -22,7 +22,7 @@ run_skill(id="daily-signin", cmd={"name": "remove_task", "args": {}})
 |---|---|---|
 | `doctor` | 无 | 三端凭据能不能读、读不到的原因、计划任务在不在 |
 | `status` | `platform="all"` | 只读：今天签没签、连签第几天、积分 |
-| `claim` | `platform="all"` | 幂等领取：先查状态，未签才领；写一行日志 |
+| `claim` | `platform="all"` | 幂等领取：先查状态，未签才领；WorkBuddy 接口要设备令牌时改为启动客户端；写一行日志 |
 | `install_task` | `at="09:00"`, `random_minutes=45` | 挂每日计划任务，起点在 `at` 之后的随机窗口内 |
 | `ls_task` | 无 | 任务在不在、下一次什么时候跑、上次结果 |
 | `remove_task` | 无 | 删掉任务 |
@@ -58,9 +58,10 @@ run_skill(id="daily-signin", cmd={"name": "remove_task", "args": {}})
   （`process._linkedBinding("electron_browser_workbuddy_storage")` 的 `atRestSecretKey`）。
   客户端的位置按**卸载记录**查，不猜目录——它装在这里的 `C:\SoftWare\WorkBuddy`，不在
   `Program Files`。装上并登录后信封能正常打开；**但签到接口还要求 `X-Device-Token`**
-  （`getCheckinRequestHeaders()` 返回的 Turing 设备令牌，只有运行中的客户端能算），
-  此时会明确报 `NO_AUTH` 并说明原因，而不是假装凭据过期。临时替代：把密钥放进
-  `WORKBUDDY_AT_REST_SECRET`，但那不解决设备令牌。
+  （`getCheckinRequestHeaders()` 返回的 Turing 设备令牌，只有运行中的客户端能算）。
+  所以 `claim` 在被网关挡住时会**拉起客户端**（结果 `LAUNCHED`，附 pid），由它自己签到；
+  `status` 只读，不拉任何东西。这条路的定论要等下一次看客户端的签到记录，本次运行只能
+  如实说“已启动、未能确认”。临时替代 `WORKBUDDY_AT_REST_SECRET` 能打开信封，但解决不了设备令牌。
 
 ## 计划任务
 

@@ -72,7 +72,9 @@ def doctor():
                                   "token": "plain" if isinstance(
                                       (document.get("auth") or {}).get("accessToken"), str)
                                   else "encrypted envelope",
-                                  "endpoint": module.endpoint_of(document)}
+                                  "endpoint": module.endpoint_of(document),
+                                  "client": module.client_executable(),
+                                  "client_running": module.running()}
         except Exception as error:  # a credential that cannot be read is the finding
             findings[name] = {"credential": "unreadable", "reason": f"{type(error).__name__}: {error}"}
     code, job = trigger.inspect()

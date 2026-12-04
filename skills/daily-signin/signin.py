@@ -25,7 +25,7 @@ import trae
 import workbuddy
 
 PLATFORMS = {"trae": trae, "minimax": minimax, "workbuddy": workbuddy}
-ANSWERED = ("CLAIMED", "ALREADY", "PENDING", "INACTIVE")
+ANSWERED = ("CLAIMED", "ALREADY", "PENDING", "INACTIVE", "LAUNCHED")
 LOG_RELATIVE = os.path.join(".agents", "signin-log.jsonl")
 
 
