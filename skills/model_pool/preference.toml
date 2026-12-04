@@ -25,6 +25,8 @@ test = 0.0
 "deepseek-official/deepseek-flash" = 1.0
 # MiniMax M3.1 Flash
 "minimax-cn/MiniMax-M3.1-Flash" = 1.0
+# MiniMax M4（2026-12-03 旗舰，pro 档：硬实现 / review）
+"minimax-cn/MiniMax-M4" = 1.0
 # Kimi K3.1 Pro
 "kimi-coding/k3.1-pro" = 1.0
 # Qwen 3.8 Max（Token Plan 与 DashScope 是同一模型的两条路，两个都开）

@@ -4,7 +4,7 @@
 # 三张表现已覆盖全部 provider：`[[model]]` 是模型事实（只写一次），`[[route]]` 是接入面，
 # `[[serving]]` 说哪条 route 卖哪个模型。`[[provider]]` 那种内联旧形状仍然能读，见 README「三种表」。
 schema = 1
-updated = "2026-11-15"
+updated = "2026-12-04"
 timezone = "Asia/Shanghai"
 
 # ---------------------------------------------------------------------------
@@ -256,6 +256,28 @@ retrieved = "2026-10-22"
 
 
 [[model]]
+id = "MiniMax-M4"
+name = "MiniMax M4"
+tier = "pro"                  # 厂商旗舰，按量价 5/20 元 —— 与 deepseek-v4-pro、glm-5.4 同一档
+context = 1000000
+max_output_tokens = 262144    # anthropic 面必填；2026-12-04 本机实测，>262144 返回 `model[MiniMax-M4] does not support max tokens > 262144 (2013)`
+modalities = ["text", "image", "video"]
+# 官方营销说「原生多模态」含音频，但 OpenAI 兼容文档写明「当前不支持音频输入」，
+# 所以这里只登记接口真收的三种。图片 image_url / 视频 video_url，限制与 M3.1-Flash 同表。
+image_limits = "JPEG/PNG/GIF/WEBP ≤10MB；视频 MP4/AVI/MOV/MKV ≤50MB（Files API 可到 512MB）；detail 取 low/default/high，视频 fps 0.2–5"
+reasoning_levels = ["low", "medium", "high", "xhigh", "max"]
+reasoning_default = "max"
+reasoning_field = { anthropic = "output_config.effort", openai = "reasoning_effort", responses = "reasoning.effort" }
+reasoning_note = "思考**关不掉**（M4 与 M3.1-Flash 同一支：thinking{type:disabled} 或 effort:none 返回 400 requires adaptive thinking），只能调深度；省略时默认 max。2026-12-04 本机 anthropic 面 effort=max 实测 200。"
+[model.params]
+unit = "billion"
+total = 2740
+active = 66
+note = "68 层注意力全用 MSA2 稀疏注意力，配 MFlashKV：大多数长上下文 KV 放 SSD，HBM 只留热块与索引"
+source = "https://www.pingwest.com/w/320240 —— 转述官方技术博客；权重称在安全评估后公开，2026-12-04 尚未发布"
+retrieved = "2026-12-04"
+
+[[model]]
 id = "MiniMax-M3.1-Flash"
 name = "MiniMax M3.1 Flash"
 tier = "flash"
@@ -307,7 +329,7 @@ key_env = "MINIMAX_CN_API_KEY"
 homepage = "https://platform.minimaxi.com"
 regions = "国内 api.minimax.cn/v1（api.minimaxi.com 是别名）· 国际 api.minimax.io/v1 —— 两套 key，用错站点直接 401"
 catalog = "https://api.minimaxi.com/v1/models"
-catalog_verified = "2026-11-01 本机 key 探到 9 个：M3.1-Flash / M3 / M2.7 / M2.7-highspeed / M2.5 / M2.5-highspeed / M2.1 / M2.1-highspeed / M2 —— 与 10-31 那次相同"
+catalog_verified = "2026-12-04 本机 key 探到 10 个：新增 MiniMax-M4（12-03 上线），其余仍是 M3.1-Flash / M3 / M2.7 / M2.7-highspeed / M2.5 / M2.5-highspeed / M2.1 / M2.1-highspeed / M2"
 retrieved = "2026-10-22"
 
 # 缓存保留时间：Anthropic 面是主动缓存，cache_control: {type:"ephemeral"}，5 分钟，
@@ -348,6 +370,19 @@ cache_ttl_tier = "隐式（唯一一档，5 分钟，命中即续期）"
   source = "https://platform.minimaxi.com/docs/m-plan/monthly-offer"
 
   [[route.quota_query]]
+  id = "payg-balance"
+  method = "GET"
+  url = "https://api.minimax.cn/account/query_balance"
+  auth = "bearer-or-x-api-key"
+  unit = "cny-left"
+  applies_to = "按量付费 key（sk-api- 前缀），与 M Plan 订阅 key 是两把"
+  jsonpath = { available = "available_amount", cash = "cash_balance", voucher = "voucher_balance", credit = "credit_balance", owed = "owed_amount" }
+  source = "https://github.com/MiniMax-AI/cli"
+  note = "金额字段都是字符串；这个端点同样不在公开 API 参考里，来自官方 CLI 源码。available_amount 为负时按 0 读数，detail 保留欠款。"
+  script = "providers/minimax_balance.py"
+  script_env = "MINIMAX_CN_API_KEY"
+
+  [[route.quota_query]]
   id = "token-plan-remains"
   method = "GET"
   url = "https://www.minimax.cn/v1/token_plan/remains"
@@ -357,23 +392,13 @@ cache_ttl_tier = "隐式（唯一一档，5 分钟，命中即续期）"
   source = "https://platform.minimax.cn/docs/m-plan/faq"
   conflicting_sources = "模型表与 API 参考页都没有这个端点，只有 M Plan FAQ 写；本机脚本 providers/minimax.py 正在用它，且能跑出读数，所以按可用收录。"
   note = """
-    必须是 M Plan 订阅 key，按量付费 key 返回 base_resp.status_code 1004/2049。
-    字段名来自官方 CLI 源码而非文档；current_interval_usage_count 这个字段名有坑——
-    它装的是**剩余**不是已用，used = total - usage_count。
+    这是 M Plan 的窗口额度，不是按量现金。按量 key 也可能读到 100%，所以它不能排在
+    payg-balance 前面；文件顺序就是偏好顺序。字段名来自官方 CLI 源码而非文档；
+    current_interval_usage_count 这个字段名有坑——它装的是**剩余**不是已用，
+    used = total - usage_count。
   """
   script = "providers/minimax.py"
   script_env = "MINIMAX_CN_API_KEY"
-
-  [[route.quota_query]]
-  id = "payg-balance"
-  method = "GET"
-  url = "https://api.minimax.cn/account/query_balance"
-  auth = "bearer-or-x-api-key"
-  unit = "cny-left"
-  applies_to = "按量付费 key（sk-api- 前缀），与上面的 M Plan 订阅 key 是两把"
-  jsonpath = { available = "available_amount", cash = "cash_balance", voucher = "voucher_balance", credit = "credit_balance", owed = "owed_amount" }
-  source = "https://github.com/MiniMax-AI/cli"
-  note = "金额字段都是字符串；这个端点同样不在公开 API 参考里，来自官方 CLI 源码。"
 
   # 套餐没了还剩什么。订阅 Key 能花两样东西：M Plan 额度（上面那条）和积分包，
   # 官方口径是「没有 Token Plan 订阅也可以使用积分」，扣费顺序额度优先、积分其次。
@@ -398,6 +423,19 @@ cache_ttl_tier = "隐式（唯一一档，5 分钟，命中即续期）"
     unit 因此是 credit-left 而不是 percent-left。
   """
   script = "providers/minimax_credit.py"
+
+[[serving]]
+route = "minimax-cn"
+model = "MiniMax-M4"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 5.00
+output = 20.00
+cache_read = 0.30
+source = "https://platform.minimaxi.com/docs/pricing/overview"
+retrieved = "2026-12-04"
+note = "单一价：官方价目表只列一行，没有 M3 那种 >512K 输入的分段。无峰谷机制。国际站同表 $0.80/$3.10/$0.05。内置搜索另按次计费，不在这一栏。"
 
 [[serving]]
 route = "minimax-cn"
@@ -3213,6 +3251,19 @@ cache_read = 0.30
 source = "https://cloud.tencent.com/document/product/1823/130055"
 retrieved = "2026-11-04"
 note = "刊例价与 hy4-preview 持平，无峰谷分段。官方另给限时折扣：至 2026-12-31 23:59:59（北京时间）Hy4 按目录价 50% 结算，期满恢复；标价仍是刊例价。"
+[[serving]]
+route = "minimax-cn-plan"
+model = "MiniMax-M4"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 5.00
+output = 20.00
+cache_read = 0.30
+source = "https://platform.minimaxi.com/docs/pricing/overview + https://platform.minimaxi.com/docs/m-plan/faq —— 四个档位都含 M4；套餐价与按量价同表，M Plan 用 credit 付（1000 积分 = ¥7）"
+retrieved = "2026-12-04"
+note = "Go/Explore/Build 里 M4 只扣周窗口（5 小时窗口不含 M4），Scale 全走周窗口。2026-12-04 本机这把订阅 key 打 M4 与 M3.1-Flash 都返回 402 insufficient balance (1008)：套餐额度用尽，与模型无关。"
+
 [[serving]]
 route = "minimax-cn-plan"
 model = "MiniMax-M3.1-Flash"
