@@ -1,100 +1,98 @@
-"""WorkBuddy: the daily credits check-in, from the desktop session file.
+"""WorkBuddy: the daily check-in, requested through the client's own local pipe.
 
-# The session file
+# Why the client and not the API
 
-`%LOCALAPPDATA%\\CodeBuddyExtension\\Data\\Public\\auth\\workbuddy-desktop.info` is the
-client's own session: `account.uid` is the identity the request carries, `auth.domain` the
-host to ask, and `auth.accessToken` the bearer token.
+The billing endpoints want `X-Device-Token`, a Turing device token the client's native
+`TuringShieldSDK` mints from this machine's fingerprints. A token read off disk cannot
+produce it, and the gateway answers such a request with an HTML 401 before the service sees
+it. The client does have an HTTP layer that adds that header, and it exposes that layer on a
+local named pipe.
 
-# The token is an envelope
+# The pipe
 
-Since 2026-09 the client writes `auth.accessToken` as `{"$wbEncrypted": 1, "envelope": ...}`
--- base64 over `{keyId, suite, nonce, authTag, ciphertext}`. The AES-256-GCM key is
-`sha256(secret)`, where the secret is the client's at-rest key: the native storage module
-holds it, and the only way to ask for it is the client's own Electron runtime, started as
-node. `WORKBUDDY_AT_REST_SECRET` states it by hand for the case where the client is gone.
+`~/.workbuddy/wbipc/endpoint.json` names a Windows named pipe and a ticket. Frames are
+NDJSON -- one JSON object per line, not a length prefix. The handshake is
+`session_hello` -> `session_challenge` -> `session_prove` -> `session_hello_ack`, where each
+proof is `HMAC-SHA256(ticket, transcript)` in base64url and the transcript is the role
+(`wbipc-c` here, `wbipc-s` there), the protocol number, the endpoint and both nonces, each
+prefixed with its length as four big-endian bytes. The protocol this client speaks is 1;
+a hello that claims only a higher one is answered `protocol_mismatch`.
 
-The additional authenticated data is framed the way the client frames it, and `keyId` is
-`sha256(key)` truncated to sixteen hex characters, so a wrong secret is rejected before
-anything is decrypted rather than after.
+After the handshake, `broker/GetPipe` grants `c:wb.request`, whose one method is
+`http.fetch`. Its `path` must be relative: the pipe is locked to the product's own domain,
+which is also why nothing here is a general-purpose proxy.
 
 # The endpoints
 
 `/v2/billing/meter/checkin-activity-status` reports the panel -- `active`,
-`today_checked_in`, `streak_days`, `total_credits` -- and `/v2/billing/meter/daily-checkin`
-claims it. A repeat claim answers null, or 400 with `code 10001`, which is the idempotent
-"already claimed" and not a failure.
+`today_checked_in`, `streak_days`, `daily_credit` -- and `/v2/billing/meter/daily-checkin`
+claims it, answering `{"credit": 100, "streak_days": 45}`. A second claim the same day
+answers `code 10001` instead, which is the idempotent "already claimed".
 """
 
 import base64
 import hashlib
+import hmac
+import io
 import json
 import os
+import secrets
 import subprocess
-import urllib.error
-import urllib.request
-
-import aes
-
-#: The file the client writes, relative to a platform's data directory.
-AUTH_RELATIVE = os.path.join("CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info")
-ENVELOPE_MARK = "$wbEncrypted"
-AAD_PREFIX = b"WB-AAD\x00"
-AAD_FRAME_FIELD = b"\x02"
-ENVELOPE_SUITE = 1
+import time
 
 STATUS_PATH = "/v2/billing/meter/checkin-activity-status"
 CLAIM_PATH = "/v2/billing/meter/daily-checkin"
-DEFAULT_ENDPOINT = "https://www.workbuddy.cn"
-
-#: Asks the client's native storage module for the at-rest key it keeps in memory.
-PROBE_SCRIPT = (
-    'const binding=process._linkedBinding("electron_browser_workbuddy_storage");'
-    'const raw=(binding.loggerGet&&binding.loggerGet())||{};'
-    'let state={};try{state=typeof raw==="string"?JSON.parse(raw):raw}catch(error){}'
-    'process.stdout.write(JSON.stringify({secret:state.atRestSecretKey||""}));'
-)
+PROTOCOL = 1
+DISCOVERY = os.path.join(".workbuddy", "wbipc", "endpoint.json")
 ALREADY_CODE = 10001
+#: How long a freshly started client is dialled before the run gives up on it. This is a
+#: readiness wait, not a budget: the pipe either answers or the run says it did not.
+DIAL_SECONDS = 30
 
 
-def auth_file():
-    """The session file the client wrote, or the first path this platform would use."""
-    override = os.environ.get("WORKBUDDY_AUTH_FILE")
-    home = os.path.expanduser("~")
-    local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
-    candidates = [override] if override else [
-        os.path.join(local, AUTH_RELATIVE),
-        os.path.join(home, "Library", "Application Support", AUTH_RELATIVE),
-        os.path.join(home, ".config", AUTH_RELATIVE),
-        os.path.join(home, ".workbuddy", "auth", "workbuddy-desktop.info"),
-    ]
-    for path in candidates:
-        try:
-            with open(path, "rb") as handle:
-                handle.read(1)
-            return path
-        except OSError:
-            continue
+def discovery_path():
+    return os.path.join(os.path.expanduser("~"), DISCOVERY)
+
+
+def client_executable():
+    """The client's own program, which is the only thing that can mint the device token."""
+    for path in _client_binaries():
+        return path
     raise LookupError(
-        "no WorkBuddy session: sign in to the desktop client once "
-        f"(looked in: {', '.join(candidates)})")
+        "the WorkBuddy client is not installed, and it is the only thing that can mint the "
+        "check-in's device token: install it and sign in once")
 
 
-def session():
-    """The session file as the client wrote it."""
-    with open(auth_file(), "r", encoding="utf-8") as handle:
-        return json.load(handle)
+def running():
+    """Whether the client is already up, asked of the process table."""
+    name = os.path.basename(client_executable())
+    if os.name == "nt":
+        finished = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/NH"],
+                                  capture_output=True, text=True)
+        return name.lower() in (finished.stdout or "").lower()
+    finished = subprocess.run(["pgrep", "-f", name], capture_output=True, text=True)
+    return finished.returncode == 0
 
 
-def _length_prefixed(data):
-    return len(data).to_bytes(4, "big") + data
+def launch():
+    """Start the client in the background.
 
+    # Contract
 
-def _field_aad(key_id):
-    """The AAD the client builds for a field envelope: framing, suite and key id."""
-    return (AAD_PREFIX + b"\x01" + _length_prefixed(b"WBEV1") + _length_prefixed(b"sym-v1")
-            + ENVELOPE_SUITE.to_bytes(4, "big") + _length_prefixed(key_id.encode("ascii"))
-            + AAD_FRAME_FIELD + b"\x00" + b"\x00")
+    Detached, so the daily run ends whether or not the client does. A client already
+    running is left alone: two instances would fight over the same session file.
+    """
+    executable = client_executable()
+    if running():
+        return {"started": False, "already_running": True, "path": executable, "pid": None}
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    process = subprocess.Popen([executable], cwd=os.path.dirname(executable),
+                               creationflags=flags, close_fds=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    return {"started": True, "already_running": False, "path": executable, "pid": process.pid}
 
 
 def _registered_installations():
@@ -102,11 +100,10 @@ def _registered_installations():
 
     # Contract
 
-    The client's own installer is what records where it put itself, so the record is read
-    rather than a set of directories guessed: WorkBuddy installs under a directory this
-    file cannot name in advance (`C:\\SoftWare\\WorkBuddy` on this machine, not under
-    `Program Files`), and a guess that misses reports `NO_AUTH` about a client that is
-    installed and signed in.
+    The client's own installer records where it put itself, so the record is read rather
+    than a set of directories guessed: WorkBuddy installs under a directory this file
+    cannot name in advance (`C:\\SoftWare\\WorkBuddy` on this machine, not under
+    `Program Files`), and a guess that misses reports a missing client that is there.
     """
     try:
         import winreg
@@ -138,9 +135,7 @@ def _registered_installations():
                                     value = str(winreg.QueryValueEx(entry, field)[0])
                                 except OSError:
                                     continue
-                                if field == "DisplayIcon":
-                                    value = value.split(",")[0]
-                                location = value
+                                location = value.split(",")[0] if field == "DisplayIcon" else value
                                 break
                             if location:
                                 locations.append(location)
@@ -182,127 +177,124 @@ def _client_binaries():
                     yield path
 
 
-def at_rest_secret():
-    """The client's at-rest key, from the environment or from the client's own runtime."""
-    override = os.environ.get("WORKBUDDY_AT_REST_SECRET")
-    if override:
-        return override.strip(), "environment"
-    environment = dict(os.environ, ELECTRON_RUN_AS_NODE="1")
-    for binary in _client_binaries():
+def _transcript(role, endpoint, client_nonce, server_nonce):
+    """The bytes both sides sign: role, protocol, endpoint and both nonces, length-prefixed."""
+    parts = (("wbipc-s" if role == "server" else "wbipc-c"), str(PROTOCOL), endpoint,
+             client_nonce, server_nonce)
+    joined = b""
+    for part in parts:
+        data = part.encode("utf-8")
+        joined += len(data).to_bytes(4, "big") + data
+    return joined
+
+
+def _proof(ticket, role, endpoint, client_nonce, server_nonce):
+    message = _transcript(role, endpoint, client_nonce, server_nonce)
+    digest = hmac.new(ticket.encode("utf-8"), message, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+class _Pipe:
+    """One authenticated session with the client's broker."""
+
+    def __init__(self, endpoint, ticket):
+        self.endpoint = endpoint
+        self.ticket = ticket
+        self.raw = io.FileIO(endpoint, "r+b")
+        self.reader = io.BufferedReader(self.raw)
+        self.counter = 0
+        self.channel = ""
+
+    def send(self, frame):
+        self.raw.write((json.dumps(frame) + "\n").encode("utf-8"))
+
+    def receive(self):
+        line = self.reader.readline()
+        if not line:
+            raise RuntimeError("the WorkBuddy pipe closed before answering")
+        return json.loads(line.decode("utf-8", "replace"))
+
+    def handshake(self):
+        client_nonce = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode("ascii").rstrip("=")
+        self.send({"type": "session_hello", "protocol_min": PROTOCOL, "protocol_max": PROTOCOL,
+                   "client_nonce": client_nonce,
+                   "ticket_id": hashlib.sha256(self.ticket.encode("utf-8")).hexdigest()[:16]})
+        challenge = self.receive()
+        if challenge.get("type") != "session_challenge":
+            raise RuntimeError(f"the WorkBuddy pipe refused the greeting: "
+                               f"{challenge.get('code') or challenge}")
+        self.send({"type": "session_prove",
+                   "client_proof": _proof(self.ticket, "client", self.endpoint,
+                                          client_nonce, challenge.get("server_nonce", ""))})
+        ack = self.receive()
+        if ack.get("type") != "session_hello_ack":
+            raise RuntimeError(f"the WorkBuddy pipe refused the proof: "
+                               f"{ack.get('code') or ack}")
+        self.send({"jsonrpc": "2.0", "id": self._next(), "method": "broker/GetPipe",
+                   "params": {"pipe": "wb.request"}})
+        granted = self.receive().get("result") or {}
+        self.channel = granted.get("channel") or ""
+        if not self.channel:
+            raise RuntimeError(f"the WorkBuddy pipe granted no http.fetch channel: {granted}")
+        return self
+
+    def fetch(self, path, method="POST", body="{}"):
+        """Ask the client to make one request inside its own domain."""
+        self.send({"jsonrpc": "2.0", "id": self._next(), "mode": "call",
+                   "method": f"{self.channel}/http.fetch",
+                   "params": {"path": path, "method": method,
+                              "headers": {"content-type": "application/json"}, "body": body}})
+        answer = self.receive()
+        result = answer.get("result") or answer
+        if answer.get("error"):
+            raise RuntimeError(f"the WorkBuddy pipe refused {path}: {answer['error']}")
+        text = base64.b64decode(result.get("body_b64") or "").decode("utf-8", "replace")
         try:
-            finished = subprocess.run([binary, "-e", PROBE_SCRIPT], capture_output=True,
-                                      env=environment)
+            return result.get("status"), json.loads(text) if text else None
+        except ValueError:
+            raise RuntimeError(f"the WorkBuddy pipe answered {path} with no JSON: {text[:160]}")
+
+    def _next(self):
+        self.counter += 1
+        return self.counter
+
+    def close(self):
+        try:
+            self.reader.close()
         except OSError:
-            continue
-        try:
-            answer = json.loads(finished.stdout.decode("utf-8", "replace").strip() or "{}")
-        except ValueError:
-            continue
-        secret = (answer.get("secret") or "").strip()
-        if secret:
-            return secret, f"client runtime at {binary}"
-    raise LookupError(
-        "the WorkBuddy token is encrypted and its at-rest key is held by the client's own "
-        "runtime, which this machine does not have installed: install and sign in to "
-        "WorkBuddy once, or state WORKBUDDY_AT_REST_SECRET")
+            pass
 
 
-def _candidate_keys(secret):
-    """The AES keys a stated secret can mean: its SHA-256, and itself when it is 32 bytes."""
-    yield hashlib.sha256(secret.encode("utf-8")).digest()
-    try:
-        raw = base64.b64decode(secret, validate=True)
-    except ValueError:
-        return
-    if len(raw) == 32:
-        yield raw
+def connect():
+    """A pipe session, starting the client first when nothing is listening."""
+    path = discovery_path()
+    if not _dial(path):
+        launch()
+        if not _dial(path):
+            raise LookupError(
+                f"the WorkBuddy client did not open {path} after being started; "
+                "sign in to it once, then run this again")
+    with open(path, encoding="utf-8") as handle:
+        found = json.load(handle)
+    return _Pipe(found["endpoint"], found["ticket"]).handshake()
 
 
-def decrypt_envelope(envelope):
-    """The plaintext a `$wbEncrypted` envelope carries, with its tag verified."""
-    fields = json.loads(base64.b64decode(envelope))
-    key_id = fields["keyId"]
-    nonce = base64.b64decode(fields["nonce"])
-    tag = base64.b64decode(fields["authTag"])
-    ciphertext = base64.b64decode(fields["ciphertext"])
-    secret, source = at_rest_secret()
-    additional = _field_aad(key_id)
-    for key in _candidate_keys(secret):
-        if hashlib.sha256(key).hexdigest()[:16] != key_id:
-            continue
-        try:
-            return aes.gcm_decrypt(key, nonce, ciphertext, tag, additional)
-        except ValueError:
-            continue
-    raise RuntimeError(
-        f"the at-rest key from the {source} does not open the session envelope "
-        f"(key id {key_id}): the client may have rotated its key")
-
-
-def token_of(document):
-    """The bearer token, whether the client wrote it plainly or as an envelope."""
-    token = (document.get("auth") or {}).get("accessToken")
-    if isinstance(token, str):
-        return token
-    if isinstance(token, dict) and token.get(ENVELOPE_MARK):
-        envelope = token.get("envelope")
-        if not envelope:
-            raise RuntimeError("the session states an envelope but carries none")
-        return decrypt_envelope(envelope)
-    raise RuntimeError("the session carries no access token: sign in to WorkBuddy once")
-
-
-def endpoint_of(document):
-    """The host to ask: the session's own domain when it names one."""
-    domain = ((document.get("auth") or {}).get("domain") or "").strip()
-    if not domain:
-        return DEFAULT_ENDPOINT
-    return domain if domain.startswith("http") else f"https://{domain}"
-
-
-def headers_of(document, token):
-    """The headers the client sends: its bearer token and the identity it belongs to."""
-    account = document.get("account") or {}
-    built = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    for name, field in (("X-User-Id", "uid"), ("X-Unique-User-Id", "uniqueUserId")):
-        value = account.get(field)
-        if value:
-            built[name] = str(value)
-    return built
-
-
-def post(url, built_headers, payload=None):
-    """One POST, answering `(status, payload, explained)`.
-
-    # Invariant
-
-    The call goes out with no proxy. This is a domestic endpoint and the environment's
-    proxy is configured for foreign hosts; routing it through one makes whether the
-    service answered depend on a setting that has nothing to do with the service.
-    """
-    body = json.dumps(payload if payload is not None else {}).encode("utf-8")
-    request = urllib.request.Request(url, data=body, headers=built_headers, method="POST")
-    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with direct.open(request) as response:
-            text = response.read().decode("utf-8", "replace").strip()
-            return response.status, _parsed(text), True
-    except urllib.error.HTTPError as error:
-        text = error.read().decode("utf-8", "replace").strip()
-        parsed = _parsed(text)
-        return error.code, parsed, parsed is not None
-    except OSError as error:
-        return -1, {"error": str(error)}, True
-
-
-def _parsed(text):
-    """The answer as JSON, or `None` when the answer was not JSON."""
-    if not text:
-        return None
-    try:
-        return json.loads(text)
-    except ValueError:
-        return None
+def _dial(path):
+    """Wait until the pipe answers, then say so; a client that never answers is `False`."""
+    deadline = time.monotonic() + DIAL_SECONDS
+    while True:
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    found = json.load(handle)
+                probe = io.FileIO(found["endpoint"], "r+b")
+                probe.close()
+                return True
+            except (OSError, ValueError, KeyError):
+                pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(1)
 
 
 def status():
@@ -315,128 +307,48 @@ def claim():
     return _check(claim_today=True)
 
 
-def client_executable():
-    """The client's own program, which is the only thing that can claim for itself."""
-    for path in _client_binaries():
-        return path
-    raise LookupError(
-        "the WorkBuddy client is not installed, and it is the only thing that can mint the "
-        "check-in's device token: install it and sign in once")
-
-
-def running():
-    """Whether the client is already up, asked of the process table."""
-    name = os.path.basename(client_executable())
-    if os.name == "nt":
-        finished = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/NH"],
-                                  capture_output=True, text=True)
-        return name.lower() in (finished.stdout or "").lower()
-    finished = subprocess.run(["pgrep", "-f", name], capture_output=True, text=True)
-    return finished.returncode == 0
-
-
-def launch():
-    """Start the client in the background, which is what makes a check-in possible.
-
-    # Contract
-
-    Detached, so the daily run ends whether or not the client does. A client already
-    running is left alone: two instances would fight over the same session file, and the
-    one already up will check in on its own.
-    """
-    executable = client_executable()
-    if running():
-        return {"started": False, "already_running": True, "path": executable, "pid": None}
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    process = subprocess.Popen([executable], cwd=os.path.dirname(executable),
-                               creationflags=flags, close_fds=True,
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL)
-    return {"started": True, "already_running": False, "path": executable, "pid": process.pid}
-
-
-def refusal(code, explained):
-    """Why the billing endpoint said no, told apart by whether it spoke JSON.
-
-    # Contract
-
-    A gateway page is the client's own header the credential cannot supply: the check-in
-    route asks for `X-Device-Token`, a Turing device token the running client's platform
-    layer mints, so nothing read off disk can call it. A JSON answer is the service
-    rejecting what was sent, which is a credential to replace.
-    """
-    if explained:
-        return {"result": "NO_SESSION",
-                "report": f"the WorkBuddy session was refused (HTTP {code})"}
-    return {"result": "NO_AUTH", "needs_client": True,
-            "report": ("the billing endpoint stopped the request before the service saw it: "
-                       f"HTTP {code}, an HTML page rather than JSON. The check-in route asks for "
-                       "`X-Device-Token`, which only the running WorkBuddy client mints")}
-
-
-def hand_to_client():
-    """Start the client and report that the claim is now its own to make.
-
-    # Contract
-
-    This run cannot confirm the claim: nothing but the client can read the check-in panel,
-    and it has just been started rather than watched. The answer says exactly that instead
-    of claiming a credit nobody has seen.
-    """
-    try:
-        started = launch()
-    except (LookupError, OSError) as error:
-        return 1, {"result": "NO_AUTH", "report": str(error)}
-    if started["already_running"]:
-        return 0, {"result": "LAUNCHED",
-                   "report": "the client is already running and claims on its own; this run cannot see it"}
-    return 0, {"result": "LAUNCHED", "pid": started["pid"],
-               "report": (f"started the client (pid {started['pid']}) to claim for itself; "
-                          "this run cannot confirm the claim")}
-
-
 def _facts(panel):
     panel = panel if isinstance(panel, dict) else {}
-    return {"streak_days": panel.get("streak_days"), "total_credits": panel.get("total_credits")}
+    return {"streak_days": panel.get("streak_days"), "credits": panel.get("daily_credit")}
 
 
 def _check(claim_today):
     try:
-        document = session()
-        token = token_of(document)
-    except (LookupError, RuntimeError, ValueError, KeyError) as error:
+        pipe = connect()
+    except (LookupError, RuntimeError, OSError) as error:
         return 1, {"result": "NO_AUTH", "report": str(error)}
-    endpoint = endpoint_of(document)
-    built = headers_of(document, token)
+    try:
+        code, answer = pipe.fetch(STATUS_PATH)
+        if code != 200 or not isinstance(answer, dict):
+            return 1, {"result": "ERROR", "report": f"workbuddy status answered HTTP {code}"}
+        if answer.get("code") not in (0, None):
+            return 1, {"result": "ERROR",
+                       "report": f"workbuddy status refused: {answer.get('msg') or answer.get('code')}"}
+        panel = answer.get("data") or {}
+        if panel.get("active") is False:
+            return 0, {"result": "INACTIVE", "report": "the WorkBuddy check-in activity is not open"}
+        facts = _facts(panel)
+        if panel.get("today_checked_in"):
+            return 0, dict({"result": "ALREADY",
+                            "report": f"already claimed today (streak {panel.get('streak_days')})"}, **facts)
+        if not claim_today:
+            return 0, dict({"result": "PENDING",
+                            "report": f"{panel.get('daily_credit')} credits unclaimed "
+                                      f"(streak {panel.get('streak_days')})"}, **facts)
 
-    code, panel, explained = post(endpoint + STATUS_PATH, built)
-    if code == -1:
-        return 1, {"result": "NETWORK", "report": f"workbuddy status unreachable: {panel.get('error', '')}"}
-    if code in (401, 403):
-        answer = refusal(code, explained)
-        return (1, answer) if not (claim_today and answer.get("needs_client")) else hand_to_client()
-    if not 200 <= code < 300 or not isinstance(panel, dict):
-        return 1, {"result": "ERROR", "report": f"workbuddy status answered HTTP {code}"}
-    if panel.get("active") is False:
-        return 0, {"result": "INACTIVE", "report": "the WorkBuddy check-in activity is not open"}
-    facts = _facts(panel)
-    if panel.get("today_checked_in") in (True, 1):
-        return 0, dict({"result": "ALREADY", "report": "already claimed today"}, **facts)
-    if not claim_today:
-        return 0, dict({"result": "PENDING", "report": "not claimed today"}, **facts)
-
-    code, answer, explained = post(endpoint + CLAIM_PATH, built)
-    if code == -1:
-        return 1, {"result": "NETWORK", "report": f"workbuddy claim unreachable: {answer.get('error', '')}"}
-    if code in (401, 403):
-        return 1, refusal(code, explained)
-    credit = answer.get("credit") if isinstance(answer, dict) else None
-    already = answer is None or (isinstance(answer, dict) and answer.get("code") == ALREADY_CODE)
-    if already:
-        return 0, dict({"result": "ALREADY", "report": "already claimed today"}, **facts)
-    if credit is None:
-        message = json.dumps(answer, ensure_ascii=False)[:160] if answer is not None else ""
-        return 1, {"result": "ERROR", "report": f"claim failed: {message} (HTTP {code})"}
-    return 0, dict({"result": "CLAIMED", "report": f"claimed {credit} credits"}, **facts)
+        code, answer = pipe.fetch(CLAIM_PATH)
+        if code != 200 or not isinstance(answer, dict):
+            return 1, {"result": "ERROR", "report": f"workbuddy claim answered HTTP {code}"}
+        result = answer.get("data") or {}
+        if answer.get("code") == 0 and result.get("credit") is not None:
+            return 0, dict({"result": "CLAIMED",
+                            "report": f"claimed {result.get('credit')} credits "
+                                      f"(streak {result.get('streak_days')})"},
+                           **{"streak_days": result.get("streak_days"),
+                              "credits": result.get("credit")})
+        if answer.get("code") == ALREADY_CODE:
+            return 0, dict({"result": "ALREADY", "report": "already claimed today"}, **facts)
+        return 1, {"result": "ERROR",
+                   "report": f"claim failed: {answer.get('msg') or json.dumps(answer)[:160]}"}
+    finally:
+        pipe.close()

@@ -67,14 +67,11 @@ def doctor():
                                   "expires_at_ms": record["expiresAtMs"],
                                   "renewable": bool(record.get("refreshToken"))}
             else:
-                document = module.session()
-                findings[name] = {"credential": "readable", "path": module.auth_file(),
-                                  "token": "plain" if isinstance(
-                                      (document.get("auth") or {}).get("accessToken"), str)
-                                  else "encrypted envelope",
-                                  "endpoint": module.endpoint_of(document),
+                pipe = module.discovery_path()
+                findings[name] = {"credential": "readable",
                                   "client": module.client_executable(),
-                                  "client_running": module.running()}
+                                  "client_running": module.running(),
+                                  "pipe": pipe, "pipe_present": os.path.isfile(pipe)}
         except Exception as error:  # a credential that cannot be read is the finding
             findings[name] = {"credential": "unreadable", "reason": f"{type(error).__name__}: {error}"}
     code, job = trigger.inspect()

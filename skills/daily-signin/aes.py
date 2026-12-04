@@ -1,19 +1,16 @@
-"""AES-128/256 with the standard library: the block cipher, CBC decryption and GCM.
+"""AES-128/256 in the standard library: the block cipher and CBC decryption.
 
 # Why this file exists
 
-Both credential stores this skill reads are encrypted with AES, and the interpreter a
-scheduled task runs under has no third-party package: Trae encrypts its login state with
-AES-128-CBC and WorkBuddy encrypts its token with AES-256-GCM. The cipher therefore
-travels with the skill rather than being installed beside it.
+The Trae client's login state is encrypted with AES-128-CBC, and the interpreter a
+scheduled task runs under has no third-party package: the cipher travels with the skill
+rather than being installed beside it.
 
 # Contract
 
-- `cbc_decrypt(key, iv, data)` removes PKCS#7 padding and returns the plaintext.
-- `gcm_decrypt(key, nonce, ciphertext, tag, aad)` verifies the tag first and raises
-  `ValueError` when it does not match: unverified plaintext is never returned.
-- The S-box and its inverse are computed from GF(2^8) arithmetic at import, not
-  transcribed: a table copied by hand is a table that can be copied wrong.
+`cbc_decrypt(key, iv, data)` removes PKCS#7 padding and returns the plaintext. The S-box
+and its inverse are computed from GF(2^8) arithmetic at import, not transcribed: a table
+copied by hand is a table that can be copied wrong.
 """
 
 INVERSE_MODULUS = 0x1B
@@ -144,24 +141,6 @@ def _add_round_key(state, schedule, round_number):
         state[offset] ^= schedule[start + offset]
 
 
-def encrypt_block(key, block):
-    """One 16-byte block through the forward cipher: what GCM's counter mode needs."""
-    schedule, rounds = _expand_key(key)
-    state = bytearray(block)
-    _add_round_key(state, schedule, 0)
-    for round_number in range(1, rounds):
-        for offset in range(16):
-            state[offset] = SBOX[state[offset]]
-        _shift_rows(state)
-        _mix_columns(state)
-        _add_round_key(state, schedule, round_number)
-    for offset in range(16):
-        state[offset] = SBOX[state[offset]]
-    _shift_rows(state)
-    _add_round_key(state, schedule, rounds)
-    return bytes(state)
-
-
 def decrypt_block(key, block):
     """One 16-byte block through the inverse cipher: what CBC decryption needs."""
     schedule, rounds = _expand_key(key)
@@ -199,53 +178,3 @@ def cbc_decrypt(key, iv, data, strip_padding=True):
     if pad < 1 or pad > 16 or plaintext[-pad:] != bytes([pad]) * pad:
         raise ValueError("the plaintext does not end in PKCS#7 padding")
     return bytes(plaintext[:-pad])
-
-
-def _multiply_in_field(left, right):
-    """Multiply two 128-bit blocks in GF(2^128), the field GHASH is defined over."""
-    result = 0
-    modulus = 0xE1000000000000000000000000000000
-    for bit in range(128):
-        if (right >> (127 - bit)) & 1:
-            result ^= left
-        if left & 1:
-            left = (left >> 1) ^ modulus
-        else:
-            left >>= 1
-    return result
-
-
-def _ghash(key_block, data):
-    """GHASH of `data`, whose length is a whole number of blocks."""
-    value = 0
-    factor = int.from_bytes(key_block, "big")
-    for start in range(0, len(data), 16):
-        value = _multiply_in_field(value ^ int.from_bytes(data[start:start + 16], "big"), factor)
-    return value.to_bytes(16, "big")
-
-
-def _pad_to_block(data):
-    remainder = len(data) % 16
-    return data if remainder == 0 else data + b"\x00" * (16 - remainder)
-
-
-def gcm_decrypt(key, nonce, ciphertext, tag, aad=b""):
-    """AES-GCM decryption, with the tag checked before any plaintext is returned."""
-    if len(nonce) != 12:
-        raise ValueError(f"this GCM nonce is 12 bytes, not {len(nonce)}")
-    hash_key = encrypt_block(key, b"\x00" * 16)
-    j0 = nonce + b"\x00\x00\x00\x01"
-    lengths = (len(aad) * 8).to_bytes(8, "big") + (len(ciphertext) * 8).to_bytes(8, "big")
-    expected = _ghash(hash_key, _pad_to_block(aad) + _pad_to_block(ciphertext) + lengths)
-    authentication = bytes(left ^ right for left, right in zip(expected, encrypt_block(key, j0)))
-    if authentication != tag:
-        raise ValueError("the GCM tag does not match: the key is wrong or the data changed")
-
-    plaintext = bytearray()
-    counter = int.from_bytes(j0, "big")
-    for start in range(0, len(ciphertext), 16):
-        counter = (counter & ~0xFFFFFFFF) | ((counter + 1) & 0xFFFFFFFF)
-        keystream = encrypt_block(key, counter.to_bytes(16, "big"))
-        block = ciphertext[start:start + 16]
-        plaintext.extend(left ^ right for left, right in zip(block, keystream))
-    return bytes(plaintext)
