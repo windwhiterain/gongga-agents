@@ -97,24 +97,84 @@ def _field_aad(key_id):
             + AAD_FRAME_FIELD + b"\x00" + b"\x00")
 
 
-def _client_binaries():
-    """The client's Electron runtime, where an installation on this platform would put it."""
-    home = os.path.expanduser("~")
-    roots = []
+def _registered_installations():
+    """Install directories the uninstall record names, on Windows.
+
+    # Contract
+
+    The client's own installer is what records where it put itself, so the record is read
+    rather than a set of directories guessed: WorkBuddy installs under a directory this
+    file cannot name in advance (`C:\\SoftWare\\WorkBuddy` on this machine, not under
+    `Program Files`), and a guess that misses reports `NO_AUTH` about a client that is
+    installed and signed in.
+    """
+    try:
+        import winreg
+    except ImportError:
+        return []
+    locations = []
+    prefixes = (r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for prefix in prefixes:
+            try:
+                root = winreg.OpenKey(hive, prefix)
+            except OSError:
+                continue
+            with root:
+                for index in range(winreg.QueryInfoKey(root)[0]):
+                    try:
+                        entry_name = winreg.EnumKey(root, index)
+                    except OSError:
+                        break
+                    try:
+                        with winreg.OpenKey(root, entry_name) as entry:
+                            display = str(winreg.QueryValueEx(entry, "DisplayName")[0])
+                            if "workbuddy" not in display.lower():
+                                continue
+                            location = ""
+                            for field in ("InstallLocation", "DisplayIcon"):
+                                try:
+                                    value = str(winreg.QueryValueEx(entry, field)[0])
+                                except OSError:
+                                    continue
+                                if field == "DisplayIcon":
+                                    value = value.split(",")[0]
+                                location = value
+                                break
+                            if location:
+                                locations.append(location)
+                    except OSError:
+                        continue
+    return locations
+
+
+def install_directories():
+    """Every directory worth looking in for the client, the recorded ones first."""
+    found = []
     override = os.environ.get("WORKBUDDY_APP_PATH")
     if override:
-        roots.append(override)
+        found.append(override)
     if os.name == "nt":
+        for location in _registered_installations():
+            found.extend((location, os.path.dirname(location)))
         for base in (os.environ.get("ProgramFiles") or r"C:\Program Files",
                      os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
-                     os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")):
-            roots.append(os.path.join(base, "WorkBuddy"))
-            roots.append(os.path.join(base, "Programs", "WorkBuddy"))
-        names = ("WorkBuddy.exe", "Electron.exe")
+                     os.environ.get("LOCALAPPDATA") or ""):
+            if base:
+                found.append(os.path.join(base, "WorkBuddy"))
+                found.append(os.path.join(base, "Programs", "WorkBuddy"))
     else:
-        roots.extend(("/Applications/WorkBuddy.app", os.path.join(home, "Applications", "WorkBuddy.app")))
-        names = ("WorkBuddy", "Electron")
-    for root in roots:
+        home = os.path.expanduser("~")
+        found.extend(("/Applications/WorkBuddy.app",
+                      os.path.join(home, "Applications", "WorkBuddy.app")))
+    return found
+
+
+def _client_binaries():
+    """The client's Electron runtime, at any directory an installation could be in."""
+    names = ("WorkBuddy.exe", "Electron.exe") if os.name == "nt" else ("WorkBuddy", "Electron")
+    for root in install_directories():
         for name in names:
             for relative in ("", os.path.join("Contents", "MacOS"), "current"):
                 path = os.path.join(root, relative, name) if relative else os.path.join(root, name)
@@ -212,21 +272,37 @@ def headers_of(document, token):
 
 
 def post(url, built_headers, payload=None):
-    """One POST, answering `(status, payload)`; `status` is -1 when nothing answered."""
+    """One POST, answering `(status, payload, explained)`.
+
+    # Invariant
+
+    The call goes out with no proxy. This is a domestic endpoint and the environment's
+    proxy is configured for foreign hosts; routing it through one makes whether the
+    service answered depend on a setting that has nothing to do with the service.
+    """
     body = json.dumps(payload if payload is not None else {}).encode("utf-8")
     request = urllib.request.Request(url, data=body, headers=built_headers, method="POST")
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(request) as response:
+        with direct.open(request) as response:
             text = response.read().decode("utf-8", "replace").strip()
-            return response.status, (json.loads(text) if text else None)
+            return response.status, _parsed(text), True
     except urllib.error.HTTPError as error:
         text = error.read().decode("utf-8", "replace").strip()
-        try:
-            return error.code, (json.loads(text) if text else None)
-        except ValueError:
-            return error.code, None
+        parsed = _parsed(text)
+        return error.code, parsed, parsed is not None
     except OSError as error:
-        return -1, {"error": str(error)}
+        return -1, {"error": str(error)}, True
+
+
+def _parsed(text):
+    """The answer as JSON, or `None` when the answer was not JSON."""
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def status():
@@ -237,6 +313,27 @@ def status():
 def claim():
     """Claim today's credits once, when the panel says they are unclaimed."""
     return _check(claim_today=True)
+
+
+def refusal(code, explained):
+    """Why the billing endpoint said no, told apart by whether it spoke JSON.
+
+    # Contract
+
+    A gateway page is the client's own header the credential cannot supply: the check-in
+    route asks for `X-Device-Token`, a Turing device token the running client's platform
+    layer mints, so nothing read off disk can call it. A JSON answer is the service
+    rejecting what was sent, which is a credential to replace.
+    """
+    if explained:
+        return {"result": "NO_SESSION",
+                "report": f"the WorkBuddy session was refused (HTTP {code})"}
+    return {"result": "NO_AUTH",
+            "report": ("the billing endpoint stopped the request before the service saw it: "
+                       f"HTTP {code}, an HTML page rather than JSON. The check-in route asks for "
+                       "`X-Device-Token`, which only the running WorkBuddy client mints -- "
+                       "claim today inside the client, or let the client itself do the daily "
+                       "check-in")}
 
 
 def _facts(panel):
@@ -253,11 +350,11 @@ def _check(claim_today):
     endpoint = endpoint_of(document)
     built = headers_of(document, token)
 
-    code, panel = post(endpoint + STATUS_PATH, built)
+    code, panel, explained = post(endpoint + STATUS_PATH, built)
     if code == -1:
         return 1, {"result": "NETWORK", "report": f"workbuddy status unreachable: {panel.get('error', '')}"}
     if code in (401, 403):
-        return 1, {"result": "NO_SESSION", "report": f"the WorkBuddy session was refused (HTTP {code})"}
+        return 1, refusal(code, explained)
     if not 200 <= code < 300 or not isinstance(panel, dict):
         return 1, {"result": "ERROR", "report": f"workbuddy status answered HTTP {code}"}
     if panel.get("active") is False:
@@ -268,11 +365,11 @@ def _check(claim_today):
     if not claim_today:
         return 0, dict({"result": "PENDING", "report": "not claimed today"}, **facts)
 
-    code, answer = post(endpoint + CLAIM_PATH, built)
+    code, answer, explained = post(endpoint + CLAIM_PATH, built)
     if code == -1:
         return 1, {"result": "NETWORK", "report": f"workbuddy claim unreachable: {answer.get('error', '')}"}
     if code in (401, 403):
-        return 1, {"result": "NO_SESSION", "report": f"the WorkBuddy session was refused (HTTP {code})"}
+        return 1, refusal(code, explained)
     credit = answer.get("credit") if isinstance(answer, dict) else None
     already = answer is None or (isinstance(answer, dict) and answer.get("code") == ALREADY_CODE)
     if already:

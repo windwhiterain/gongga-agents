@@ -35,7 +35,7 @@ run_skill(id="daily-signin", cmd={"name": "remove_task", "args": {}})
 |---|---|---|
 | Trae CN | `%APPDATA%\Trae CN\User\globalStorage\storage.json` 的 `iCubeAuthInfo://icube.cloudide`（AES-128-CBC，密钥由 SHA-512 派生）；设备号取自 `ahanet\tt_net_config.config` | `api.trae.cn/trae/api/v2/ug/checkin_credits/{status,claim}` |
 | MiniMax Code | `~/.minimax/auth/<env>/<region>/mcode-public/auth.json`（`mmoat_` / `mmort_`） | `agent.minimax.cn/minimax-cloud/api/v1/signin/{status,claim}` |
-| WorkBuddy | `%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info`（`auth.accessToken` 是 `$wbEncrypted` 信封） | `{auth.domain}/v2/billing/meter/{checkin-activity-status,daily-checkin}` |
+| WorkBuddy | `%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info`（`auth.accessToken` 是 `$wbEncrypted` 信封，密钥由客户端运行时保管；客户端装在 `C:\SoftWare\WorkBuddy`，按卸载记录定位） | `{auth.domain}/v2/billing/meter/{checkin-activity-status,daily-checkin}` |
 
 三个接口都是社区逆向的协议，不是官方 API：客户端升级可能改协议、改加密。协议来源与
 每一处逆向的实测日期写在 `references/protocols.md`，失效时从那里接着查。
@@ -56,8 +56,11 @@ run_skill(id="daily-signin", cmd={"name": "remove_task", "args": {}})
 - **MiniMax**：没有 `auth.json` → 打开 MiniMax Code 登录一次；`NO_SESSION` → 同样。
 - **WorkBuddy**：token 是 AES-256-GCM 信封，密钥由客户端自己的运行时保管
   （`process._linkedBinding("electron_browser_workbuddy_storage")` 的 `atRestSecretKey`）。
-  客户端没装就拿不到密钥，这时会明确报 `NO_AUTH`。临时替代：把密钥放进
-  `WORKBUDDY_AT_REST_SECRET`。
+  客户端的位置按**卸载记录**查，不猜目录——它装在这里的 `C:\SoftWare\WorkBuddy`，不在
+  `Program Files`。装上并登录后信封能正常打开；**但签到接口还要求 `X-Device-Token`**
+  （`getCheckinRequestHeaders()` 返回的 Turing 设备令牌，只有运行中的客户端能算），
+  此时会明确报 `NO_AUTH` 并说明原因，而不是假装凭据过期。临时替代：把密钥放进
+  `WORKBUDDY_AT_REST_SECRET`，但那不解决设备令牌。
 
 ## 计划任务
 
