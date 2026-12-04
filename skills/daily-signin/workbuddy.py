@@ -1,0 +1,283 @@
+"""WorkBuddy: the daily credits check-in, from the desktop session file.
+
+# The session file
+
+`%LOCALAPPDATA%\\CodeBuddyExtension\\Data\\Public\\auth\\workbuddy-desktop.info` is the
+client's own session: `account.uid` is the identity the request carries, `auth.domain` the
+host to ask, and `auth.accessToken` the bearer token.
+
+# The token is an envelope
+
+Since 2026-09 the client writes `auth.accessToken` as `{"$wbEncrypted": 1, "envelope": ...}`
+-- base64 over `{keyId, suite, nonce, authTag, ciphertext}`. The AES-256-GCM key is
+`sha256(secret)`, where the secret is the client's at-rest key: the native storage module
+holds it, and the only way to ask for it is the client's own Electron runtime, started as
+node. `WORKBUDDY_AT_REST_SECRET` states it by hand for the case where the client is gone.
+
+The additional authenticated data is framed the way the client frames it, and `keyId` is
+`sha256(key)` truncated to sixteen hex characters, so a wrong secret is rejected before
+anything is decrypted rather than after.
+
+# The endpoints
+
+`/v2/billing/meter/checkin-activity-status` reports the panel -- `active`,
+`today_checked_in`, `streak_days`, `total_credits` -- and `/v2/billing/meter/daily-checkin`
+claims it. A repeat claim answers null, or 400 with `code 10001`, which is the idempotent
+"already claimed" and not a failure.
+"""
+
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.request
+
+import aes
+
+#: The file the client writes, relative to a platform's data directory.
+AUTH_RELATIVE = os.path.join("CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop.info")
+ENVELOPE_MARK = "$wbEncrypted"
+AAD_PREFIX = b"WB-AAD\x00"
+AAD_FRAME_FIELD = b"\x02"
+ENVELOPE_SUITE = 1
+
+STATUS_PATH = "/v2/billing/meter/checkin-activity-status"
+CLAIM_PATH = "/v2/billing/meter/daily-checkin"
+DEFAULT_ENDPOINT = "https://www.workbuddy.cn"
+
+#: Asks the client's native storage module for the at-rest key it keeps in memory.
+PROBE_SCRIPT = (
+    'const binding=process._linkedBinding("electron_browser_workbuddy_storage");'
+    'const raw=(binding.loggerGet&&binding.loggerGet())||{};'
+    'let state={};try{state=typeof raw==="string"?JSON.parse(raw):raw}catch(error){}'
+    'process.stdout.write(JSON.stringify({secret:state.atRestSecretKey||""}));'
+)
+ALREADY_CODE = 10001
+
+
+def auth_file():
+    """The session file the client wrote, or the first path this platform would use."""
+    override = os.environ.get("WORKBUDDY_AUTH_FILE")
+    home = os.path.expanduser("~")
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    candidates = [override] if override else [
+        os.path.join(local, AUTH_RELATIVE),
+        os.path.join(home, "Library", "Application Support", AUTH_RELATIVE),
+        os.path.join(home, ".config", AUTH_RELATIVE),
+        os.path.join(home, ".workbuddy", "auth", "workbuddy-desktop.info"),
+    ]
+    for path in candidates:
+        try:
+            with open(path, "rb") as handle:
+                handle.read(1)
+            return path
+        except OSError:
+            continue
+    raise LookupError(
+        "no WorkBuddy session: sign in to the desktop client once "
+        f"(looked in: {', '.join(candidates)})")
+
+
+def session():
+    """The session file as the client wrote it."""
+    with open(auth_file(), "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _length_prefixed(data):
+    return len(data).to_bytes(4, "big") + data
+
+
+def _field_aad(key_id):
+    """The AAD the client builds for a field envelope: framing, suite and key id."""
+    return (AAD_PREFIX + b"\x01" + _length_prefixed(b"WBEV1") + _length_prefixed(b"sym-v1")
+            + ENVELOPE_SUITE.to_bytes(4, "big") + _length_prefixed(key_id.encode("ascii"))
+            + AAD_FRAME_FIELD + b"\x00" + b"\x00")
+
+
+def _client_binaries():
+    """The client's Electron runtime, where an installation on this platform would put it."""
+    home = os.path.expanduser("~")
+    roots = []
+    override = os.environ.get("WORKBUDDY_APP_PATH")
+    if override:
+        roots.append(override)
+    if os.name == "nt":
+        for base in (os.environ.get("ProgramFiles") or r"C:\Program Files",
+                     os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+                     os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")):
+            roots.append(os.path.join(base, "WorkBuddy"))
+            roots.append(os.path.join(base, "Programs", "WorkBuddy"))
+        names = ("WorkBuddy.exe", "Electron.exe")
+    else:
+        roots.extend(("/Applications/WorkBuddy.app", os.path.join(home, "Applications", "WorkBuddy.app")))
+        names = ("WorkBuddy", "Electron")
+    for root in roots:
+        for name in names:
+            for relative in ("", os.path.join("Contents", "MacOS"), "current"):
+                path = os.path.join(root, relative, name) if relative else os.path.join(root, name)
+                if os.path.isfile(path):
+                    yield path
+
+
+def at_rest_secret():
+    """The client's at-rest key, from the environment or from the client's own runtime."""
+    override = os.environ.get("WORKBUDDY_AT_REST_SECRET")
+    if override:
+        return override.strip(), "environment"
+    environment = dict(os.environ, ELECTRON_RUN_AS_NODE="1")
+    for binary in _client_binaries():
+        try:
+            finished = subprocess.run([binary, "-e", PROBE_SCRIPT], capture_output=True,
+                                      env=environment)
+        except OSError:
+            continue
+        try:
+            answer = json.loads(finished.stdout.decode("utf-8", "replace").strip() or "{}")
+        except ValueError:
+            continue
+        secret = (answer.get("secret") or "").strip()
+        if secret:
+            return secret, f"client runtime at {binary}"
+    raise LookupError(
+        "the WorkBuddy token is encrypted and its at-rest key is held by the client's own "
+        "runtime, which this machine does not have installed: install and sign in to "
+        "WorkBuddy once, or state WORKBUDDY_AT_REST_SECRET")
+
+
+def _candidate_keys(secret):
+    """The AES keys a stated secret can mean: its SHA-256, and itself when it is 32 bytes."""
+    yield hashlib.sha256(secret.encode("utf-8")).digest()
+    try:
+        raw = base64.b64decode(secret, validate=True)
+    except ValueError:
+        return
+    if len(raw) == 32:
+        yield raw
+
+
+def decrypt_envelope(envelope):
+    """The plaintext a `$wbEncrypted` envelope carries, with its tag verified."""
+    fields = json.loads(base64.b64decode(envelope))
+    key_id = fields["keyId"]
+    nonce = base64.b64decode(fields["nonce"])
+    tag = base64.b64decode(fields["authTag"])
+    ciphertext = base64.b64decode(fields["ciphertext"])
+    secret, source = at_rest_secret()
+    additional = _field_aad(key_id)
+    for key in _candidate_keys(secret):
+        if hashlib.sha256(key).hexdigest()[:16] != key_id:
+            continue
+        try:
+            return aes.gcm_decrypt(key, nonce, ciphertext, tag, additional)
+        except ValueError:
+            continue
+    raise RuntimeError(
+        f"the at-rest key from the {source} does not open the session envelope "
+        f"(key id {key_id}): the client may have rotated its key")
+
+
+def token_of(document):
+    """The bearer token, whether the client wrote it plainly or as an envelope."""
+    token = (document.get("auth") or {}).get("accessToken")
+    if isinstance(token, str):
+        return token
+    if isinstance(token, dict) and token.get(ENVELOPE_MARK):
+        envelope = token.get("envelope")
+        if not envelope:
+            raise RuntimeError("the session states an envelope but carries none")
+        return decrypt_envelope(envelope)
+    raise RuntimeError("the session carries no access token: sign in to WorkBuddy once")
+
+
+def endpoint_of(document):
+    """The host to ask: the session's own domain when it names one."""
+    domain = ((document.get("auth") or {}).get("domain") or "").strip()
+    if not domain:
+        return DEFAULT_ENDPOINT
+    return domain if domain.startswith("http") else f"https://{domain}"
+
+
+def headers_of(document, token):
+    """The headers the client sends: its bearer token and the identity it belongs to."""
+    account = document.get("account") or {}
+    built = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    for name, field in (("X-User-Id", "uid"), ("X-Unique-User-Id", "uniqueUserId")):
+        value = account.get(field)
+        if value:
+            built[name] = str(value)
+    return built
+
+
+def post(url, built_headers, payload=None):
+    """One POST, answering `(status, payload)`; `status` is -1 when nothing answered."""
+    body = json.dumps(payload if payload is not None else {}).encode("utf-8")
+    request = urllib.request.Request(url, data=body, headers=built_headers, method="POST")
+    try:
+        with urllib.request.urlopen(request) as response:
+            text = response.read().decode("utf-8", "replace").strip()
+            return response.status, (json.loads(text) if text else None)
+    except urllib.error.HTTPError as error:
+        text = error.read().decode("utf-8", "replace").strip()
+        try:
+            return error.code, (json.loads(text) if text else None)
+        except ValueError:
+            return error.code, None
+    except OSError as error:
+        return -1, {"error": str(error)}
+
+
+def status():
+    """What today's check-in stands at, without claiming anything."""
+    return _check(claim_today=False)
+
+
+def claim():
+    """Claim today's credits once, when the panel says they are unclaimed."""
+    return _check(claim_today=True)
+
+
+def _facts(panel):
+    panel = panel if isinstance(panel, dict) else {}
+    return {"streak_days": panel.get("streak_days"), "total_credits": panel.get("total_credits")}
+
+
+def _check(claim_today):
+    try:
+        document = session()
+        token = token_of(document)
+    except (LookupError, RuntimeError, ValueError, KeyError) as error:
+        return 1, {"result": "NO_AUTH", "report": str(error)}
+    endpoint = endpoint_of(document)
+    built = headers_of(document, token)
+
+    code, panel = post(endpoint + STATUS_PATH, built)
+    if code == -1:
+        return 1, {"result": "NETWORK", "report": f"workbuddy status unreachable: {panel.get('error', '')}"}
+    if code in (401, 403):
+        return 1, {"result": "NO_SESSION", "report": f"the WorkBuddy session was refused (HTTP {code})"}
+    if not 200 <= code < 300 or not isinstance(panel, dict):
+        return 1, {"result": "ERROR", "report": f"workbuddy status answered HTTP {code}"}
+    if panel.get("active") is False:
+        return 0, {"result": "INACTIVE", "report": "the WorkBuddy check-in activity is not open"}
+    facts = _facts(panel)
+    if panel.get("today_checked_in") in (True, 1):
+        return 0, dict({"result": "ALREADY", "report": "already claimed today"}, **facts)
+    if not claim_today:
+        return 0, dict({"result": "PENDING", "report": "not claimed today"}, **facts)
+
+    code, answer = post(endpoint + CLAIM_PATH, built)
+    if code == -1:
+        return 1, {"result": "NETWORK", "report": f"workbuddy claim unreachable: {answer.get('error', '')}"}
+    if code in (401, 403):
+        return 1, {"result": "NO_SESSION", "report": f"the WorkBuddy session was refused (HTTP {code})"}
+    credit = answer.get("credit") if isinstance(answer, dict) else None
+    already = answer is None or (isinstance(answer, dict) and answer.get("code") == ALREADY_CODE)
+    if already:
+        return 0, dict({"result": "ALREADY", "report": "already claimed today"}, **facts)
+    if credit is None:
+        message = json.dumps(answer, ensure_ascii=False)[:160] if answer is not None else ""
+        return 1, {"result": "ERROR", "report": f"claim failed: {message} (HTTP {code})"}
+    return 0, dict({"result": "CLAIMED", "report": f"claimed {credit} credits"}, **facts)
