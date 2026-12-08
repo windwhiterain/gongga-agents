@@ -107,11 +107,6 @@ tier = "flash"
 context = 1000000
 max_output = 384000
 modalities = ["text", "image"]
-# 服务端搜索 / 读链接：2026-11-20 对 /v1/responses 真机验证——返回 web_search_call
-# item（kind=deep_search，action.type=search/open_page），回放自产 item 也 HTTP 200。
-# 必须用 2026-11-13 启用的新名；旧名 `web_search` 会被 flash 静默忽略。见
-# docs/notes/server-providers.md。
-builtin_tools = ["deepseek_web_search", "deepseek_read_url"]
 reasoning_levels = ["none", "low", "high", "max"]
 reasoning_default = "high"
 reasoning_field = { openai = "thinking{type} + reasoning_effort", anthropic = "reasoning.effort", responses = "reasoning.effort" }
@@ -135,10 +130,6 @@ context = 1000000
 max_output = 384000
 modalities = ["text"]
 # Server-side search, run by DeepSeek: verified 2026-10-24 against
-# /v1/responses — it answers with web_search_call items (action.type = search
-# or open_page). deepseek-flash silently ignores the same declaration, so this
-# belongs to v4-pro alone; see docs/notes/server-providers.md.
-builtin_tools = ["web_search"]
 reasoning_levels = ["none", "low", "high", "max"]
 reasoning_default = "high"
 concurrency_limit = 500
@@ -171,6 +162,12 @@ cache_ttl_estimate_source = "https://cloud.tencent.cn/developer/article/2765995 
 cache_ttl_secs = 259200               # 规划用的数：`cache_ttl_tier` 那一档
 cache_ttl_tier = "隐式（唯一一档，尽力而为）"
 
+  [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://api.deepseek.com/v1"
+  auth = "bearer"
+  note = "Responses 面：reasoning item 会在 answer 前明确完成。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
@@ -775,7 +772,7 @@ retrieved = "2026-10-31"
 id = "stepfun"
 name = "阶跃星辰 StepFun（按量 API）"
 kind = "vendor"
-api = "openai-completions"
+api = "openai-responses"
 key_env = "STEP_API_KEY"
 homepage = "https://platform.stepfun.com"
 regions = "国内 api.stepfun.com/v1 · 国际 platform.stepfun.ai —— 两区 key 是否通用未验证"
@@ -795,6 +792,12 @@ cache_ttl_estimate_source = "来源是猜的：官方不给数字，按多数厂
 cache_ttl_secs = 300                  # 规划用的数：`cache_ttl_tier` 那一档
 cache_ttl_tier = "隐式（唯一一档）"
 
+  [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://api.stepfun.com/v1"
+  auth = "bearer"
+  note = "Responses 面：reasoning item 会在 answer 前明确完成。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
@@ -825,9 +828,9 @@ homepage = "https://platform.stepfun.com"
 regions = "国内 api.stepfun.com/step_plan/v1 · 国际 api.stepfun.ai/step_plan —— 两区 key 是否通用未验证"
 docs = "https://platform.stepfun.com/docs/zh/step-plan/quick-start"
 catalog = "https://api.stepfun.com/step_plan/v1/models"
-catalog_verified = "2026-12-01 本机同一把 key 探到 plan 端点的 10 个模型；文本对话线是 step-5 / step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，本 roster 登记前四个中的三个（preview 不登记）。chat/completions 目前返回 403 real_name_required（需实名），/models 不需要实名。"
+catalog_verified = "2026-12-01 本机同一把 key 探到 plan 端点的 10 个模型；文本对话线是 step-5 / step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，本 roster 登记前四个中的三个（preview 不登记）。2026-12-03 同 key 实测 /step_plan/v1/chat/completions 与 /step_plan/v1/responses 均返回 200。"
 retrieved = "2026-12-01"
-note = "与 stepfun route 同一把 key、不同的 base_url：这条走套餐 credit，那条走按量余额。2026-12-01 实测：同一 key 在 /v1/models 与 /step_plan/v1/models 都 200，但 chat 只有 /v1 可用（plan 端要实名）。"
+note = "与 stepfun route 同一把 key、不同的 base_url：这条走套餐 credit，那条走按量余额。2026-12-01 plan 端的 chat 曾返回 403 real_name_required；2026-12-03 同 key 已实测 chat 与 responses 都返回 200。"
 
 cache_ttl = "5 分钟（估 —— 与按量面同一套缓存机制）"
 cache_ttl_secs = 300
@@ -2750,9 +2753,8 @@ kind = "relay"
 key_env = "OPENCODE_API_KEY"
 homepage = "https://opencode.ai/docs/zh-tw/go/"
 # 中转站模型随订阅变化、数量多，无法逐个静态配置：启动时由脚本 GET /models 并
-# 转成 FileModel。网关对所有模型 id 都在 /responses 上回答 Responses 形状，
-# 包括目录里标 chat-completions / messages / generate-content 的，故只配一个
-# Responses 端点，不按模型分 face。价格为 USD per 1M tokens，与端点口径一致。
+# 转成 FileModel。2026-12-03 实测 step-5、qwen3.8-max、qwen3.8-flash 都能在
+# /chat/completions 上回答 Chat Completions 形状，故这条 route 统一走 Chat。
 models_script = "providers/opencode_go.py"
 # 网关要求每个请求带会话头，缺失返回 400 MissingSessionID；值由服务端按会话
 # 生成（gongga-<session db id>）。它是 provider 自定义会话扩展，不是缓存键。
@@ -2762,7 +2764,7 @@ retrieved = "2026-11-08"
 
   [[route.endpoint]]
   id = "openai"
-  api = "openai-responses"
+  api = "openai-completions"
   base_url = "https://opencode.ai/zen/go/v1"
   auth = "bearer"
 
