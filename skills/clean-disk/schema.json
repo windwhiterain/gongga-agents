@@ -1,0 +1,34 @@
+{
+  "functions": {
+    "clean": {
+      "async": true,
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "no_elevate": {
+          "type": "boolean"
+        },
+        "project_root": {},
+        "remove_upgrade_leftovers": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "find_forgotten": {
+      "properties": {
+        "min_mb": {
+          "type": "integer"
+        },
+        "stale_days": {
+          "type": "integer"
+        },
+        "top": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  }
+}
