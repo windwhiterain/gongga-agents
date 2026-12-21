@@ -88,7 +88,7 @@ run_skill(id="clean-disk", cmd={"name": "clean", "args": {"dry_run": True}})
 | Elixir `_build` | 兄弟有 `mix.exs` |
 
 刻意**不**碰：`dist`/`out`/`.next` 等可能被提交进仓库的产物、`venv`（无点号，
-名字太泛）、Unity 的 `Library`、全局 `~/.cargo`/`~/.gradle`（已在常规清理覆盖）。
+名字太泛）、Unity 的 `Library`、全局 `~/.cargo/registry`（用户明令不碰）、全局 `~/.gradle`（已在常规清理覆盖）。
 
 ```python
 # 先预览（项目产物清理不需要管理员，dry_run 同样不提权）
@@ -198,7 +198,7 @@ run_skill(id="clean-disk", cmd={"name": "find_forgotten", "args": {"min_mb": 500
 | --- | --- |
 | Temp/TMP、Windows\Temp、Prefetch | Downloads/文档/桌面等个人文件 |
 | 浏览器缓存白名单（Cache/Code Cache/GPUCache/Shader/CacheStorage 等） | 浏览器 Preferences/密码/Cookies/History/Local Storage/扩展 |
-| 包管理器缓存（npm/pnpm/yarn/bun/uv/pip/NuGet/go/conda/composer/pub/cargo/gradle/maven/deno/poetry） | 项目内 `target`/`node_modules`/`.gradle`（**默认不扫**；仅当用户显式传 `project_root` 时在指定根内按标记删除） |
+| 包管理器缓存（npm/pnpm/yarn/bun/uv/pip/NuGet/go/conda/composer/pub/gradle/maven/deno/poetry） | 项目内 `target`/`node_modules`/`.gradle`（**默认不扫**；仅当用户显式传 `project_root` 时在指定根内按标记删除）；**`~/.cargo/registry` 永不清理**——这台机器靠它做 `--offline` 构建与 `--locked` 安装，用户有明令 |
 | Windows 更新下载缓存、Delivery Optimization、DISM StartComponentCleanup | `Windows\Installer`、`ProgramData\Package Cache`（删了无法修复/卸载软件） |
 | 内存/小型转储、WER、CBS/WindowsUpdate/DISM 日志 | 事件日志（有诊断/审计价值） |
 | `$WINDOWS.~BT/~WS`、`Windows.old` | 系统还原点/卷影副本（回退能力） |

@@ -950,8 +950,9 @@ Invoke-CacheCommand -Exe 'composer' -Arguments @('clear-cache')                -
 Invoke-CacheCommand -Exe 'dart'     -Arguments @('pub', 'cache', 'clean', '-f') -Label 'pub (Flutter/Dart) 缓存' -CacheDir @("$env:LOCALAPPDATA\Pub\Cache")
 
 Write-Sub '已知缓存目录（未安装对应 CLI 或作为补充时直接清）'
-Clear-Folder -Path (Join-Path $env:USERPROFILE '.cargo\registry\cache')     'cargo registry crate 缓存'
-Clear-Folder -Path (Join-Path $env:USERPROFILE '.cargo\registry\src')       'cargo registry 解包源码'
+# `~/.cargo/registry` is not cleared here: this machine builds `--offline` and installs
+# `--locked`, both of which read the registry; the user's standing rule is that it is
+# never cleaned. See `AGENTS.md`.
 Clear-Folder -Path (Join-Path $env:USERPROFILE '.cargo\git\checkouts')      'cargo git checkouts'
 Clear-Folder -Path (Join-Path $env:USERPROFILE '.gradle\caches')            'Gradle caches'
 Clear-Folder -Path (Join-Path $env:USERPROFILE '.m2\repository')            'Maven 本地仓库（settings.xml 保留）'

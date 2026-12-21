@@ -54,6 +54,13 @@ ARXIV_ID = re.compile(r"^(?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})$")
 #: The instant this topic was last asked, as the index stores it.
 LAST_POLL = "last_poll_at"
 
+#: A period is a request granularity, not a stopwatch. The schedule that drives a topic
+#: fires on its own instant while the watermark advances when that fire actually polled,
+#: so a fire can arrive seconds or minutes early every single night -- and a topic whose
+#: period is the same length as its schedule would then answer "not due" forever. Asking
+#: this far ahead of the period is the same request, one breath sooner.
+EARLY = 600
+
 
 def _index(topic):
     """The topic's rows, with its directory made ready."""
@@ -100,8 +107,8 @@ def due(topic):
     if not last:
         return "due: never asked"
     left = last + found["period"] - now
-    if left <= 0:
-        return f"due: {-left}s past the period"
+    if left <= EARLY:
+        return f"due: {left}s short of the {found['period']}s period, inside the {EARLY}s the ask may run early"
     return f"not due: {left}s left of {found['period']}s"
 
 
@@ -110,8 +117,12 @@ def find(topic, limit=50):
     found, connection, _ = _index(topic)
     last = int(store.meta_get(connection, LAST_POLL, "0") or 0)
     floor = interests.floor(found)
+    # arXiv announces a paper days after it was received, so the newest entry the API can
+    # return is older than "now": a bound at the last poll asks for a window that cannot
+    # contain anything, and every night would answer "nothing new" forever. Ask from the
+    # floor (the topic's own window) instead and let `upsert` drop what is already held.
     papers = source.query(
-        found["queries"], found["categories"], since=max(floor, last) or None, limit=limit
+        found["queries"], found["categories"], since=floor or None, limit=limit
     )
     edge = time.strftime("%Y-%m-%d", time.gmtime(floor)) if floor else ""
     fresh = []
