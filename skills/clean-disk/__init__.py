@@ -7,8 +7,13 @@ Each function runs the script beside it and answers with the script's own exit
 code: `0` every item was cleaned or was never there, `1` something failed, was
 left behind or was in use. Both scripts also print a `SUMMARY_JSON` line, which
 is the authoritative account of what was freed -- the prose above it is not.
+
+`clean` is `async def`: a server command refuses it, because a command answers now,
+and the call runs through `exec` with `bin="gongga_cli"` -- the channel whose CLI
+process waits for it. `find_forgotten` is an ordinary synchronous function.
 """
 
+import asyncio
 import os
 import shutil
 import subprocess
@@ -46,8 +51,8 @@ def _roots(project_root):
     return [str(root).strip() for root in project_root if str(root).strip()]
 
 
-def clean(dry_run: bool = False, no_elevate: bool = False, project_root=None,
-          remove_upgrade_leftovers: bool = False):
+async def clean(dry_run: bool = False, no_elevate: bool = False, project_root=None,
+               remove_upgrade_leftovers: bool = False):
     """Clean everything on this machine that is rebuilt by itself.
 
     `dry_run` measures and plans and deletes nothing, and asks for no elevation.
@@ -68,7 +73,7 @@ def clean(dry_run: bool = False, no_elevate: bool = False, project_root=None,
     roots = _roots(project_root)
     if roots:
         arguments.extend(["-ProjectRoot", ",".join(roots)])
-    return _script("clean-disk.ps1", arguments)
+    return await asyncio.to_thread(_script, "clean-disk.ps1", arguments)
 
 
 def find_forgotten(min_mb: int = 300, top: int = 25, stale_days: int = 120):

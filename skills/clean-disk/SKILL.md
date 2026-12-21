@@ -8,9 +8,17 @@ description: Windows 全量磁盘清理，一次清掉临时文件、浏览器/�
 两个函数，各跑同目录下的一个脚本：`clean` 清缓存，`find_forgotten` 只读地找出
 「被遗忘的空间」。
 
+`clean` 是 async 函数，只能经 `exec` 的 `gongga_cli` 通道调用：服务端命令层会拒绝
+直接调用，因为命令不等待。先在通道里启动，再用同一个 id 读结果：
+
 ```python
-run_skill(id="clean-disk", cmd={"name": "clean", "args": {"dry_run": True}})
+exec(bin="gongga_cli",
+     args=['{"name":"clean","skill":"clean-disk","args":{"dry_run":true}}'],
+     id="/clean-disk/1", wait=0)
+exec(id="/clean-disk/1", wait=30000)
 ```
+
+`find_forgotten` 是同步函数，仍可直接调用。
 
 | 函数 | 参数 | 返回 |
 |---|---|---|
@@ -39,7 +47,10 @@ run_skill(id="clean-disk", cmd={"name": "clean", "args": {"dry_run": True}})
 1. **先 DryRun**，把各项占用汇报给用户（不删除、不提权、不弹 UAC）：
 
    ```python
-   run_skill(id="clean-disk", cmd={"name": "clean", "args": {"dry_run": True}})
+   exec(bin="gongga_cli",
+        args=['{"name":"clean","skill":"clean-disk","args":{"dry_run":true}}'],
+        id="/clean-disk/1", wait=0)
+   exec(id="/clean-disk/1", wait=30000)
    ```
 
 2. 用户确认（或本来就直接要求清理）后实跑。实跑会自动弹**一次 UAC**：
@@ -48,9 +59,14 @@ run_skill(id="clean-disk", cmd={"name": "clean", "args": {"dry_run": True}})
    不会卡在 UAC 弹窗上，也不会留下带 `-NoExit` 的提权窗口。
 
    ```python
-   run_skill(id="clean-disk", cmd={"name": "clean", "args": {}})
+   exec(bin="gongga_cli",
+        args=['{"name":"clean","skill":"clean-disk","args":{}}'],
+        id="/clean-disk/1", wait=0)
    # 无人值守：
-   run_skill(id="clean-disk", cmd={"name": "clean", "args": {"no_elevate": True}})
+   exec(bin="gongga_cli",
+        args=['{"name":"clean","skill":"clean-disk","args":{"no_elevate":true}}'],
+        id="/clean-disk/1", wait=0)
+   exec(id="/clean-disk/1", wait=30000)
    ```
 
    提权后的窗口带 `-NoExit`，跑完留着给用户看汇总。DISM 组件清理可能要几分钟，
