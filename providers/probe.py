@@ -1,12 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Offline probe for the Python balance scripts.
 
 Drives each provider's response parser over the payload shapes their endpoints
 are known to answer with, and checks the reading `dsh-llm-quota-retry` would
 decide on, down to the usage windows it reports alongside the one number.
 
-    python probe.py          # parsers only: no network, no credentials
-    python probe.py --live   # also query every provider whose credential is set
+    uv run --no-project python probe.py          # parsers only: no network, no credentials
+    uv run --no-project python probe.py --live   # also query every provider whose credential is set
 
 `--live` calls each script's own `read_balance` in-process -- no child process, no
 pipes -- and prints the reading or the provider's refusal, never the credential.
@@ -88,6 +88,10 @@ def assert_equal(actual, expected, message=""):
 def assert_deep(actual, expected, message=""):
     if json.dumps(actual, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise AssertionError(f"{actual!r} != {expected!r} {message}")
+
+
+def without_resets(windows):
+    return [{key: value for key, value in window.items() if key != "resets_at"} for window in windows]
 
 
 def assert_match(value, pattern, message=""):
@@ -242,10 +246,13 @@ def minimax_windows():
     if reset < before + 3_500_000:
         raise AssertionError("the reset estimate is not the deciding window's countdown in the future")
     assert_match(reading["detail"], r"MiniMax-M3\.1-Flash-Preview current 64\.5%")
-    assert_deep(reading["windows"], [
+    assert_deep(without_resets(reading["windows"]), [
         {"name": "current", "remaining": 64.5, "capacity": 100},
         {"name": "weekly", "remaining": 81, "capacity": 100},
     ], "one window per selected resource window, under that window's own label")
+    assert_equal([window.get("resets_at") for window in reading["windows"]],
+                 [reading["resetsAt"], reading["windows"][1]["resets_at"]],
+                 "each window carries the reset instant its reader stated")
 
     two_models = {
         "base_resp": {"status_code": 0},
@@ -255,10 +262,12 @@ def minimax_windows():
         ],
     }
     assert_equal(minimax.parse(two_models, "m2.7")["remaining"], 20)
-    assert_deep(minimax.parse(two_models, "minimax")["windows"], [
+    assert_deep(without_resets(minimax.parse(two_models, "minimax")["windows"]), [
         {"name": "current", "remaining": 90, "capacity": 100},
         {"name": "current", "remaining": 20, "capacity": 100},
     ], "two resources report two windows, and a repeated label is still a distinct window")
+    assert_equal("resets_at" in minimax.parse(two_models, "minimax")["windows"][0], False)
+    assert_match(minimax.parse(two_models, "minimax")["windows"][1].get("resets_at"), r"^20\d\d-")
 
     assert_raises(lambda: minimax.parse({"base_resp": {"status_code": 0}, "model_remains": []}))
     assert_raises(lambda: minimax.parse({"base_resp": {"status_code": 0}, "model_remains": [
@@ -285,7 +294,8 @@ def qwen_parse():
     reading = qwen.parse({"per1MonthPercentage": 0.349, "per1MonthResetTime": 1_792_000_000_000}, quota,
                          {"specCode": "standard", "remainingDays": 22, "endTime": 1_795_000_000_000})
     assert_equal(reading["remaining"], 65.1, "the plan meters a month, and reports what is left of it")
-    assert_deep(reading["windows"], [{"name": "monthly", "remaining": 65.1, "capacity": 100}])
+    assert_deep(reading["windows"], [{"name": "monthly", "remaining": 65.1, "capacity": 100,
+                                      "resets_at": contract.iso_from_ms(1_792_000_000_000)}])
     assert_equal(reading["resetsAt"], contract.iso_from_ms(1_792_000_000_000))
     assert_equal(reading.get("error"), None)
     assert_match(reading["detail"], r"standard plan, 65\.1% left, of 45000 Credits")
@@ -293,7 +303,8 @@ def qwen_parse():
 
     legacy = qwen.parse({"per1WeekPercentage": 1, "per1WeekResetTime": "2026-10-20T03:00:00+08:00"}, None, None)
     assert_equal(legacy["remaining"], 0, "a subscription still metering a week reports that window")
-    assert_deep(legacy["windows"], [{"name": "weekly", "remaining": 0, "capacity": 100}])
+    assert_deep(legacy["windows"], [{"name": "weekly", "remaining": 0, "capacity": 100,
+                                      "resets_at": "2026-10-19T19:00:00.000Z"}])
     assert_match(legacy.get("error"), r"weekly allowance is spent")
     assert_equal(legacy["resetsAt"], "2026-10-19T19:00:00.000Z")
 

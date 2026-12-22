@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Parse-level tests for the macOS backend, runnable on any OS.
 
 `cumac.py` cannot be exercised for real without a Mac, but a good part of it is
@@ -6,7 +6,7 @@ its own logic: key-combination parsing and the AXValue unwrapping. Both are test
 here against stub modules, so what is asserted is the code in this repo and not
 Apple's behaviour.
 
-    python3 test_mac.py        # exits non-zero on failure
+    uv run --no-project python test_mac.py        # exits non-zero on failure
 """
 
 import importlib.util

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`kimi-coding` balance: the Kimi coding plan's usage rows.
 
 `GET https://api.kimi.com/coding/v1/usages` (falling back to `/v1/usage` on a 404)

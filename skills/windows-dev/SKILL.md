@@ -143,7 +143,7 @@ if not sys.flags.no_site:      # 638：-S 关掉的就是这个开关
 是「每个进程一行噪音」，不是启动失败。写完要自己验一次。
 
 两个常被当成这条路、其实不是的机制：`PYTHONSTARTUP` 只对**交互式**会话生效，
-`python -c` 与 `python foo.py` 都不跑它；`.pth` 里写 `import ...` 只在 **site 目录**
+`uv run --no-project python -c` 与 `uv run --no-project python foo.py` 都不跑它；`.pth` 里写 `import ...` 只在 **site 目录**
 里被处理，`PYTHONPATH` 上的 `.pth` 根本不读。
 
 配置就是一个文件：**`sitecustomize.py`**，内容如下：
@@ -184,14 +184,14 @@ export PYTHONPATH=/c/Users/me/.agents/python
 
 三个别指望它的地方：
 
-- `python -S` / `python -I` 不走 `site`，这段代码不执行（`-I` 连 `PYTHONPATH` 都忽略）；
+- `uv run --no-project python -S` / `uv run --no-project python -I` 不走 `site`，这段代码不执行（`-I` 连 `PYTHONPATH` 都忽略）；
 - 编辑器、`powershell Set-Content`、`Out-File` 不经过 python，各有各的默认；
 - `csv.writer` 的 `lineterminator` 默认就是 `\r\n`，那是显式参数，要 LF 得自己传。
 
 验证看字节，不看编辑器：
 
 ```bash
-python -c "b=open('x.txt','rb').read(); print('crlf', b.count(b'\r\n'), 'lf', b.count(b'\n'))"
+uv run --no-project python -c "b=open('x.txt','rb').read(); print('crlf', b.count(b'\r\n'), 'lf', b.count(b'\n'))"
 ```
 
 默认值让「不知道的人」写对，doctor 的 eol 通道负责抓「知道但绕过」的人。两者是分工，

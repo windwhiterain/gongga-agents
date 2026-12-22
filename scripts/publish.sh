@@ -322,8 +322,7 @@ fi
 # Run the gate on the tree the operator is about to publish, before writing any
 # patch, so a failure leaves everything exactly where it was.
 step "price check"
-python3 "$here/check_prices.py" "$repo/providers.toml" ||
-  python "$here/check_prices.py" "$repo/providers.toml" ||
+uv run --no-project python "$here/check_prices.py" "$repo/providers.toml" ||
   die "every serving must state input / output / cache_read"
 
 step "the patch"

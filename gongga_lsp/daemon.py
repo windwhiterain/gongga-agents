@@ -600,7 +600,7 @@ async def _run(location, paths, record):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m gongga_lsp.daemon")
+    parser = argparse.ArgumentParser(prog="uv run --no-project python -m gongga_lsp.daemon")
     parser.add_argument("--project", required=True)
     parser.add_argument("--language", required=True)
     parser.add_argument("--registry", required=True)

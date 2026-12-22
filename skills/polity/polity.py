@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Run the polity workflow without putting decisions in the harness.
 
 The current session is justice. Roles are ordinary Gongga sessions; records are

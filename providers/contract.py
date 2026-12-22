@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """The shared half of every balance script: the argument and credential
 conventions, one bounded HTTP request, and the one-line JSON reading
 `dsh-llm-quota-retry` parses.
@@ -238,7 +238,7 @@ def read_options(argv, env, env_name, base_url, provider, fallback_env_name=None
 def print_help(provider, env_name, base_url, model, script_name):
     """Print one script's usage."""
     lines = [
-        f"usage: python {script_name} [options]",
+        f"usage: uv run --no-project python {script_name} [options]",
         "",
         f"Reads {provider}'s remaining allowance and prints one JSON reading, for",
         "dsh-llm-quota-retry route pools.",

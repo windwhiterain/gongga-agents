@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Parse-level tests for the Linux backend, runnable on any OS.
 
 `culinux.py` shells out to wmctrl, xdotool and xwininfo, so the parts that can be
@@ -8,7 +8,7 @@ and each assertion is a defect that was actually found this way, not a hypotheti
 What this does not cover: that the tools emit exactly these shapes on a given
 distro. That needs a real X11 session, and `culinux.py` says so in its docstring.
 
-    python3 test_parsers.py        # exits non-zero on failure
+    uv run --no-project python test_parsers.py        # exits non-zero on failure
 """
 
 import importlib.util

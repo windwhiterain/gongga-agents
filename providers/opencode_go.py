@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """OpenCode Go dynamic model discovery.
 
 GETs the Go `/models` endpoint, which carries every model the subscription can

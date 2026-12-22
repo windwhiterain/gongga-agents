@@ -10,8 +10,8 @@ facts a draw needs, kept apart from the tiers that weigh them.
 
 import json
 import os
+import shutil
 import subprocess
-import sys
 import time
 
 STATE_DIR = os.path.join(os.path.expanduser("~"), ".model_pool")
@@ -76,7 +76,8 @@ def run_script(path, credential, timeout):
     nothing about the allowance. The two are cached differently, because a stale
     number kept across a refusal is a route that can never leave the pool.
     """
-    command = [sys.executable, path]
+    uv = os.environ.get("UV") or shutil.which("uv") or "uv"
+    command = [uv, "run", "--no-project", "python", path]
     if credential:
         command += ["--key", credential]
     command += ["--timeout", str(max(1, int(timeout)))]

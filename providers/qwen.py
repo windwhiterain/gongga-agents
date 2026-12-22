@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`qwen` balance: the Qwen Token Plan's monthly Credits.
 
 The plan has no key-based balance endpoint, and its own FAQ says so the only way

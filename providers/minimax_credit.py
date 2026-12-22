@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`minimax-cn` credits: what a lapsed plan still leaves to spend.
 
 A MiniMax subscription key spends two products, in this order: the M Plan

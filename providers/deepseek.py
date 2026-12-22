@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`deepseek-official` balance: the DeepSeek platform's own wallet.
 
 `GET https://api.deepseek.com/user/balance` answers with every wallet the account

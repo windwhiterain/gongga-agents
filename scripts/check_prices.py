@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Fail when a serving's price is missing or negative.
 
 # Invariant

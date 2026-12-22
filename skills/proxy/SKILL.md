@@ -439,8 +439,8 @@ exit note         icanhazip.com follows a different rule, so that address says n
 ## 自己验证它
 
 ```bash
-python3 test_rules.py      # 16 项：后缀/子域/大小写/CIDR 边界/规则顺序/配置拒绝
-python3 test_mihomo.py     # 48 项：配置抓取/名称解析/排序/bench 还原/发现顺序
+uv run --no-project python test_rules.py      # 16 项：后缀/子域/大小写/CIDR 边界/规则顺序/配置拒绝
+uv run --no-project python test_mihomo.py     # 48 项：配置抓取/名称解析/排序/bench 还原/发现顺序
 
 核的生命周期不在单测里，它要真进程（这也正是它值得单独跑一遍的原因）。用临时
 `PROXY_HOME` 和让开的端口，别碰机器上正在用的那颗核：

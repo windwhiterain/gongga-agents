@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`qwen-token-plan` allowance, read from Alibaba Cloud's own OpenAPI.
 
 The earlier route read the console's own XHR, which needs a browser session: it lived a

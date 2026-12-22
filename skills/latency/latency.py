@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Locate where latency is really lost, then shape it in front of the bottleneck.
 
 The unit of measure here is not "an average". Every command ends with a

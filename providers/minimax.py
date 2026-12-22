@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`minimax-cn` balance: the China-region Token Plan's per-resource quota.
 
 `GET https://www.minimax.cn/v1/token_plan/remains` answers with one entry per

@@ -73,8 +73,8 @@ run_skill(id="daily-signin", cmd={"name": "remove_task", "args": {}})
 并且不写 `<Principals>`——任务以注册它的账户运行、只在该账户已登录时运行、不存任何密码。
 每次运行追加一行到 `~/.agents/signin-log.jsonl`（`~/.agents` 不是仓库）。
 
-解释器取 `sys.base_prefix` 的 `pythonw.exe`，不是 harness 自己的 venv——`~/.gongga/ship`
-换手时会被替换，指进那里的任务第二天就失效。
+任务执行 `uv run --no-project python <runner>`；安装时把 `uv` 的绝对路径写进任务定义，
+不依赖 PATH 上的 `python` / `python3`，也不指向会被替换的 harness venv。
 
 判据是 `ls_task` 的两行：`random delay PT45M` 与不断变化的 `next run`。任务本身是否被
 调度器按时拉起，取决于机器是否在开机、该账户是否已登录——这只能事后从

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`opencode-go` remaining allowance: the Go subscription usage endpoint.
 
 `GET https://opencode.ai/zen/go/v1/usage` with the Go key as a Bearer token and

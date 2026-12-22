@@ -1,11 +1,11 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Logic tests for the Windows backend that do not need a live desktop.
 
 The interesting behaviour here is what happens when a window spec is ambiguous or
 missing: refusing loudly is the contract every backend shares, and it is the thing
 that stops a click from landing in the wrong window.
 
-    python3 test_win.py        # exits non-zero on failure
+    uv run --no-project python test_win.py        # exits non-zero on failure
 """
 
 import importlib.util

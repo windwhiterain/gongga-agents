@@ -36,10 +36,10 @@ TASK_DESCRIPTION = ("Claim the daily credits of Trae CN, MiniMax Code and WorkBu
 STATE_DIRECTORY = os.path.join(os.path.expanduser("~"), ".agents", "signin")
 
 
-def task_definition(interpreter, runner, at, random_minutes):
+def task_definition(executable, arguments, at, random_minutes):
     """The task's XML, with a daily trigger and a random delay inside the window."""
     start = time.strftime("%Y-%m-%dT") + at + ":00"
-    arguments = f'"{runner}"'
+    rendered = " ".join(f'"{argument}"' for argument in arguments)
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -64,8 +64,8 @@ def task_definition(interpreter, runner, at, random_minutes):
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>{interpreter}</Command>
-      <Arguments>{arguments}</Arguments>
+      <Command>{executable}</Command>
+      <Arguments>{rendered}</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -78,9 +78,9 @@ def _schtasks(arguments):
     return finished.returncode, ((finished.stdout or "") + (finished.stderr or "")).strip()
 
 
-def install(interpreter, runner, at, random_minutes):
+def install(executable, arguments, at, random_minutes):
     """Register (or replace) the daily job, answering `(code, output)`."""
-    definition = task_definition(interpreter, runner, at, random_minutes)
+    definition = task_definition(executable, arguments, at, random_minutes)
     os.makedirs(STATE_DIRECTORY, exist_ok=True)
     handle, path = tempfile.mkstemp(dir=STATE_DIRECTORY, prefix="task-", suffix=".xml")
     try:

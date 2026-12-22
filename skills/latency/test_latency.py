@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Self-check for the decisions that are easy to get wrong."""
 
 import io

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`zhipu` GLM Coding Plan allowance: the monitor endpoint's credit windows.
 
 `GET https://open.bigmodel.cn/api/monitor/usage/quota/limit`, with the plan key

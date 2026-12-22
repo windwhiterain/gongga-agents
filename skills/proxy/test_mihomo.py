@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Core-API tests: discovery, name resolution, ordering and bench restoration.
 
 These exercise the decisions that are wrong in ways the network cannot reveal. A bench
@@ -6,7 +6,7 @@ that leaves the core in `global` mode, a resolver that silently picks the first 
 twenty matches, or a latency sort that ranks a timeout above a working node all look
 like success from the outside.
 
-    python3 test_mihomo.py        # exits non-zero on failure
+    uv run --no-project python test_mihomo.py        # exits non-zero on failure
 """
 import importlib.util
 import os

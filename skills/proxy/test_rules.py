@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """Rule-engine tests: the part that decides routes, exercised without a network.
 
 Every case here is a way the matcher has been or could be got wrong; four of them were
 confirmed by putting the bug back and watching the test fail. Run from anywhere:
 
-    python3 test_rules.py        # exits non-zero on failure
+    uv run --no-project python test_rules.py        # exits non-zero on failure
 """
 import importlib.util
 import os

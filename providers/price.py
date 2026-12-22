@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """What a model costs right now, from the roster's own price bands.
 
 The roster already says what each band costs (`[[provider.model.price.band]]`).

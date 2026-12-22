@@ -60,7 +60,7 @@ find_edge() {
 
 port_open() {
   local port=$1
-  python - "$port" <<'PY' 2>/dev/null
+  uv run --no-project python - "$port" <<'PY' 2>/dev/null
 import socket, sys
 try:
     socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1).close()
@@ -72,7 +72,7 @@ PY
 # The browser that answers on this port, or nothing.
 browser_version() {
   local port=$1
-  python - "$port" <<'PY' 2>/dev/null
+  uv run --no-project python - "$port" <<'PY' 2>/dev/null
 import json, sys, urllib.request
 try:
     data = json.load(urllib.request.urlopen("http://127.0.0.1:%s/json/version" % sys.argv[1], timeout=2))
@@ -83,7 +83,7 @@ PY
 }
 
 free_port() {
-  python - <<'PY'
+  uv run --no-project python - <<'PY'
 import socket
 s = socket.socket()
 s.bind(("127.0.0.1", 0))

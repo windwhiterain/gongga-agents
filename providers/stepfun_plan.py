@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`stepfun-plan` Step Plan credit: the subscription usage endpoint.
 
 `GET https://api.stepfun.com/step_plan/v1/usage` with the plan key as a Bearer

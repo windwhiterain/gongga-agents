@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --no-project python
 """`minimax-cn` pay-as-you-go balance from MiniMax's account endpoint.
 
 `GET https://api.minimax.cn/account/query_balance` reports the cash, voucher,

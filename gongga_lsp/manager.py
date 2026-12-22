@@ -2,9 +2,9 @@
 
 import os
 import secrets
+import shutil
 import socket
 import subprocess
-import sys
 from pathlib import Path
 
 from .config import locate_project
@@ -23,8 +23,14 @@ from .registry import (
 
 
 def _detached_command(location):
+    root = Path(__file__).resolve().parent.parent
+    uv = shutil.which("uv") or "uv"
     return [
-        sys.executable,
+        uv,
+        "run",
+        "--project",
+        str(root),
+        "python",
         "-m",
         "gongga_lsp.daemon",
         "--project",

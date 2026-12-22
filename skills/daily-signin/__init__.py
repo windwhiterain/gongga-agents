@@ -76,43 +76,28 @@ def doctor():
             findings[name] = {"credential": "unreadable", "reason": f"{type(error).__name__}: {error}"}
     code, job = trigger.inspect()
     findings["task"] = {"state": job.splitlines()[0] if job else "unknown",
-                        "runner": RUNNER, "python": sys.executable}
+                        "runner": RUNNER, "uv": shutil.which("uv")}
     readable = [name for name, finding in findings.items()
                 if isinstance(finding, dict) and finding.get("credential") == "readable"]
     return json.dumps({"readable": readable, "findings": findings}, ensure_ascii=False, indent=2)
 
 
-def _stable_interpreter():
-    """The interpreter an unattended job should run, with no console window.
-
-    # Invariant
-
-    The base interpreter, not this process's own: a harness runs its skills inside a venv
-    under `~/.gongga/ship`, and that directory is replaced whenever the harness changes
-    hands. `sys.base_prefix` is the installation the venv was built on -- the machine's own
-    Python -- which is what stays put. `pythonw.exe` beside it is the same interpreter with
-    no console attached, which is what a job started by the scheduler should use.
-    """
-    for candidate in (os.path.join(sys.base_prefix, "pythonw.exe"), sys.executable):
-        if "WindowsApps" in candidate:
-            continue
-        if os.path.isfile(candidate):
-            return candidate
-    for name in ("python", "python3"):
-        found = shutil.which(name)
-        if found and "WindowsApps" not in found:
-            windowed = os.path.join(os.path.dirname(found), "pythonw.exe")
-            return windowed if os.path.isfile(windowed) else found
-    return sys.executable
+def _uv_runner():
+    """The uv executable an unattended job should run."""
+    found = shutil.which("uv")
+    if not found:
+        raise RuntimeError("the daily task needs uv on PATH")
+    return found
 
 
 def install_task(at: str = DEFAULT_START, random_minutes: int = DEFAULT_RANDOM_MINUTES):
     """Mount the daily job: a random start inside `random_minutes` after `at`."""
-    interpreter = _stable_interpreter()
-    code, output = trigger.install(interpreter, RUNNER, at, random_minutes)
+    uv = _uv_runner()
+    arguments = ["run", "--no-project", "python", RUNNER]
+    code, output = trigger.install(uv, arguments, at, random_minutes)
     verdict = 0 if code == 0 and "present" in output else 1
     return json.dumps({"verdict": verdict, "task": trigger.TASK_NAME,
-                       "interpreter": interpreter, "runner": RUNNER,
+                       "uv": uv, "arguments": arguments,
                        "at": at, "random_minutes": random_minutes,
                        "report": output}, ensure_ascii=False, indent=2)
 
