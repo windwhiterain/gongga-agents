@@ -978,6 +978,8 @@ def main(argv):
     p.add_argument("key", nargs="?")
     sub.add_parser("down", help="stop the core this tool started")
     sub.add_parser("serve", help="run the proxy in the foreground")
+    sub.add_parser("start", help="run the proxy detached and record its pid")
+    sub.add_parser("stop", help="stop the detached proxy recorded in proxy.pid")
     sub.add_parser("rules", help="show the rule table")
     sub.add_parser("status", help="config, listener and last decisions")
     sub.add_parser("doctor", help="check every link in the chain")
@@ -1008,6 +1010,10 @@ def main(argv):
         return down()
     if args.cmd == "serve":
         return serve()
+    if args.cmd == "start":
+        return load_sibling("daemon").start()
+    if args.cmd == "stop":
+        return load_sibling("daemon").stop()
     if args.cmd == "rules":
         return rules()
     if args.cmd == "status":

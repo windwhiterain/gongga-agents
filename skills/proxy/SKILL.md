@@ -51,7 +51,9 @@ add("10.0.0.0/8", "direct", "cidr")
 
 ```python
 # 1. 改配置后重启，规则在启动时读入
-serve()                                 # 前台；要常驻用 detached bash
+start()                                # 常驻；daemon.py 负责 detached、pid 和日志
+stop()                                 # 只停 daemon 记录的 proxy 进程
+serve()                                # 前台调试用
 
 # 2. 让客户端指向它
 env()                                   # 打印 export，含 git 那行
@@ -362,6 +364,7 @@ exit note         icanhazip.com follows a different rule, so that address says n
 | 命令 | 作用 |
 |---|---|
 | `doctor()` | 逐环检查：curl、配置合法性、catch-all、监听、**每个上游能否真的建立隧道** |
+| `start()` / `stop()` | 常驻启动 / 停止 `proxy.py`；`daemon.py` 写 `proxy.pid` 和 `logs/proxy.log` |
 | `serve()` | 前台跑代理 |
 | `status()` | 配置、监听状态、最近的决策 |
 | `rules()` | 规则表 |

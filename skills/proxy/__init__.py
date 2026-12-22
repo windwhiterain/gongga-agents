@@ -2,7 +2,7 @@
 
 Two halves, one package:
 
-    up(key=None)  down()  serve()  rules()  status()  doctor()  env()
+    up(key=None)  down()  start()  stop()  serve()  rules()  status()  doctor()  env()
     add(value, via, rule_type="suffix")  rm(value)  check(host)
     upstream(action="list", name=None, address=None, kind="http", auth=None)
 
@@ -34,6 +34,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import corectl  # noqa: E402  -- the half that owns the core process
+import daemon  # noqa: E402  -- the half that owns the detached routing proxy
 import guard  # noqa: E402  -- the half that keeps a node alive
 import mihomo  # noqa: E402  -- the core-driving half, beside this file
 import proxy  # noqa: E402  -- the routing half, beside this file
@@ -58,6 +59,16 @@ def up(key=None, replace: bool = False, mixed_port: int = None, controller_port:
 def down():
     """Stop the core this tool started."""
     return proxy.down()
+
+
+def start():
+    """Run the routing proxy detached and record its pid and log."""
+    return daemon.start()
+
+
+def stop():
+    """Stop only the detached routing proxy recorded in `proxy.pid`."""
+    return daemon.stop()
 
 
 def serve():
