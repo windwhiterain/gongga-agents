@@ -48,10 +48,6 @@ any more: read them when the task is development work in this machine's reposito
 
 - Writing to a temp location outside the project directory is forbidden.
 
-## Network
-
-- A CLI proxy tool `flm` is installed and has a whitelist for url.
-
 ## Comments
 
 - Only write comments about invariant, contract or reference to docs.

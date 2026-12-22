@@ -184,16 +184,16 @@ curl -s -x http://127.0.0.1:7897 https://api.ipify.org      # 103.196.116.251
 
 ## 两套规则集：vendor 和 whitelist
 
-「分流」不是一张表，是二选一，而且这个选择不在 `config.yaml` 里，在 `~/.kualemon/state.json` 的
-`"routing"` 字段：
+「分流」不是一张表，是二选一。规则只认当前层正在读的配置：`proxy.py` 看
+`~/.proxy/config.json`，mihomo 看 `~/.proxy/core/config.yaml`。
 
 | 规则集 | 谁写 | 语义 | 尾巴 |
 | --- | --- | --- | --- |
 | `vendor` | 订阅自带（3000+ 条） | 境外走代理，`GEOIP,CN` 和局域网直连 | `MATCH,🐟 漏网之鱼` |
-| `whitelist` | `flm whitelist add/remove`，存 `~/.kualemon/whitelist.txt` | **只有列出来的 host 走代理，其余全部直连** | `MATCH,DIRECT` |
+| `whitelist` | 本机规则表 | **只有列出来的 host 走代理，其余全部直连** | `MATCH,DIRECT` |
 
-切换：`flm routing vendor|whitelist [--via GROUP]`。它会重建 `config.yaml` 并对运行中的 core 做
-`PUT /configs`，不用重启；代价是**节点名跟着订阅刷新一起变**，写死旧名字的脚本会失效。
+切换规则就是修改当前层正在读的规则文件，然后 reload 或重启对应进程；节点名可能跟着订阅
+刷新一起变，写死旧名字的脚本会失效。
 
 **这是最会伪装成「节点坏了」的坑。** whitelist 模式下，不在表里的 host（`googleapis.com`、
 `gstatic.com`、`ipinfo.io`、任何没被手工加进去的域名）全部直连。症状是「代理明明在跑，google 就是
@@ -204,9 +204,11 @@ curl -s -x http://127.0.0.1:7897 https://api.ipify.org      # 103.196.116.251
 判据只有一条，先看尾巴再怀疑节点：
 
 ```bash
-flm rules --match googleapis      # 命中的是哪一组
-flm routing                        # 现在生效的是 vendor 还是 whitelist
-grep -n 'MATCH' ~/.kualemon/mihomo/config.yaml
+# proxy.py 的原生规则表
+python ~/.agents/gongga-agents/skills/proxy/proxy.py rules
+
+# mihomo 的规则尾巴
+grep -n 'MATCH' ~/.proxy/core/config.yaml
 ```
 
 `MATCH` 后面是 `DIRECT`，就说明「没列出来的都直连」这件事是**配置决定的**，不是节点决定的。
