@@ -165,9 +165,9 @@ use_node("漏网之鱼", "印尼 B46")
 curl -s -x http://127.0.0.1:7897 https://api.ipify.org      # 103.196.116.251
 ```
 
-**前提是这个 echo 站点和目标 host 命中同一组规则**——上面成立是因为 `api.ipify.org` 走的就是
-`漏网之鱼`。不在同一路由组的 echo 站点可能走直连，地址不变，什么也证明不了（路由怎么看，见
-「路由规则以 core 配置为准」）。
+**前提是这个 echo 站点和目标 host 命中同一组规则**——上面成立是因为 `api.ipify.org` 在
+白名单里，走的就是 `漏网之鱼`。不在白名单的 echo 站点走直连，地址不变，什么也证明不了（白名单是什么、
+怎么切，见「两套规则集：vendor 和 whitelist」）。
 
 ### 一颗节点死没死，和一个 host 通不通，是两个问题
 
@@ -182,23 +182,34 @@ curl -s -x http://127.0.0.1:7897 https://api.ipify.org      # 103.196.116.251
 - **通知条目不是节点，但组继承它时不报错。** `use` 会拒绝选通知，可 `🚀 节点选择` 一旦落到
   一条"N 条未读"上，所有继承它的组一起坏，而 core 说一切正常。判据是先看组的 `now` 是不是通知。
 
-## 路由规则以 core 配置为准
+## 两套规则集：vendor 和 whitelist
 
-这台机器不要假设存在 `~/.kualemon`。路由只有一份事实：运行中的 mihomo core
-和它的 `~/.proxy/core/config.yaml`。先读 controller 的 `/configs` 和配置里的 `rules`，再判断
-一个 host 会走哪个组；`MATCH,DIRECT` 就表示未列出的 host 全部直连。
+「分流」不是一张表，是二选一，而且这个选择不在 `config.yaml` 里，在 `~/.kualemon/state.json` 的
+`"routing"` 字段：
+
+| 规则集 | 谁写 | 语义 | 尾巴 |
+| --- | --- | --- | --- |
+| `vendor` | 订阅自带（3000+ 条） | 境外走代理，`GEOIP,CN` 和局域网直连 | `MATCH,🐟 漏网之鱼` |
+| `whitelist` | `flm whitelist add/remove`，存 `~/.kualemon/whitelist.txt` | **只有列出来的 host 走代理，其余全部直连** | `MATCH,DIRECT` |
+
+切换：`flm routing vendor|whitelist [--via GROUP]`。它会重建 `config.yaml` 并对运行中的 core 做
+`PUT /configs`，不用重启；代价是**节点名跟着订阅刷新一起变**，写死旧名字的脚本会失效。
+
+**这是最会伪装成「节点坏了」的坑。** whitelist 模式下，不在表里的 host（`googleapis.com`、
+`gstatic.com`、`ipinfo.io`、任何没被手工加进去的域名）全部直连。症状是「代理明明在跑，google 就是
+打不开」，而换节点、重启 core、重连客户端统统无效——因为请求根本没进节点。2026-11-20 这台机器就是
+这样：22 条白名单规则加一条 `MATCH,DIRECT`，`storage.googleapis.com` 一直在走本机线，而当时所有的
+排查都花在了节点上。
+
+判据只有一条，先看尾巴再怀疑节点：
 
 ```bash
-# 当前 core 的 mode 和规则路径
-curl -s http://127.0.0.1:9090/configs
-
-# 配置文件里实际生效的规则尾巴
-grep -n 'MATCH' ~/.proxy/core/config.yaml
+flm rules --match googleapis      # 命中的是哪一组
+flm routing                        # 现在生效的是 vendor 还是 whitelist
+grep -n 'MATCH' ~/.kualemon/mihomo/config.yaml
 ```
 
-**这是最会伪装成「节点坏了」的坑。** 不在代理规则里的 host 会直连。症状是「代理明明在跑，
-目标就是打不开」，而换节点、重启 core、重连客户端统统无效——因为请求根本没进节点。判据只有
-一条：先看 `MATCH` 和当前路由，再怀疑节点。
+`MATCH` 后面是 `DIRECT`，就说明「没列出来的都直连」这件事是**配置决定的**，不是节点决定的。
 
 ## bench：延迟和带宽是两个轴
 

@@ -55,7 +55,7 @@ DEFAULTS = {
     "refresh": {
         "api": "",
         "token_file": "",
-        "token_key": "PROXY_TOKEN",
+        "token_key": "FLM_TOKEN",
         "user_agent": "clash-verge/v1",
         "mode_file": "",
         # Only these may come from the provider. `rules` never does: the rule set is
