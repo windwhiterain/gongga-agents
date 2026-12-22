@@ -255,7 +255,7 @@ retrieved = "2026-10-22"
 [[model]]
 id = "MiniMax-M4"
 name = "MiniMax M4"
-tier = "pro"                  # 厂商旗舰，按量价 5/20 元 —— 与 deepseek-v4-pro、glm-5.4 同一档
+tier = "sota"
 context = 1000000
 max_output_tokens = 262144    # anthropic 面必填；2026-12-04 本机实测，>262144 返回 `model[MiniMax-M4] does not support max tokens > 262144 (2013)`
 modalities = ["text", "image", "video"]
