@@ -17,23 +17,6 @@ any more: read them when the task is development work in this machine's reposito
   and point out.
 - Change any Invariant/Safety is forbidden without permission.
 
-## Working rhythm
-
-- Read with intent, in batches and cascades: independent read-only calls go out together,
-  and a call that returns a little more than you need beats three that return exactly it.
-  A region already read is not read again -- read it wider next time.
-- Group related reads in one command under labelled echoes (`echo == a; sed -n ...`), and
-  cascade a dependent step with `&&` so a failed prerequisite stops the chain.
-- Start from the suite, not from the module: run it once, keep the failing names, and read
-  the code those names point at. The suite is the oracle; re-reading tests instead of
-  running them is the expensive way to learn what they already say.
-- Draft early. A first attempt that fails ten tests teaches more than twenty more reads.
-- Say what you are about to do in one sentence, then do it. When a command fails, read the
-  error before retrying. When it is green and committed, say what changed and stop.
-- Evaluate each check once: one command that proves the change, not four that restate it.
-- Leave nothing behind -- no scratch files in the tree, no probe tests, no background
-  processes.
-
 ## Worktree
 
 - Each session works in its own worktree, each feature work in a feature branch in the
@@ -41,6 +24,7 @@ any more: read them when the task is development work in this machine's reposito
 - Default worktree path: `./.worktrees`.
 - At each check point, merge the feature branch to main so other parallel work can keep
   sync.
+- If merge to main worktree is blocked by WIP in main worktree, stash the WIP then merge, then restore the stash.
 - After the final merge, delete the feature branch.
 - Parent deletes children's worktree.
 

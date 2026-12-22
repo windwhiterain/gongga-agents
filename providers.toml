@@ -558,6 +558,21 @@ note = "same weights as k3"
 source = "https://github.com/moonshotai/Kimi-K3"
 retrieved = "2026-10-31"
 
+[[model]]
+id = "k3.2-flash"
+name = "Kimi K3.2 Flash"
+tier = "flash"
+context = 1048576
+max_output = 1048576
+modalities = ["text", "image", "video"]
+reasoning_levels = ["low", "high", "max"]
+reasoning_default = "high"
+reasoning_mapping = { minimal = "low", low = "low", medium = "high", high = "high", xhigh = "max", max = "max", ultra = "max" }
+reasoning_note = "K3.2 Flash 恒开思考，没有 thinking 关；Kimi Code 文档规定 low/high/max 三档，medium 并入 high，xhigh 与 ultra 并入 max。开放平台文档另列 low/medium/high/xhigh/max 五档，但 API 截至 2026-12-22 尚未开放。"
+note = "Kimi Code 的 wire id 是 k3.2-flash；开放平台计划使用 kimi-k3.2-flash。官方文档写明 max_completion_tokens 默认 131072、最高可设 1048576。"
+source = "https://www.kimi.com/code/docs/kimi-code/models"
+retrieved = "2026-12-22"
+
 [[route]]
 id = "kimi-coding"
 name = "Kimi 编程套餐（Moonshot coding plan）"
@@ -569,7 +584,7 @@ homepage = "https://www.kimi.com/code"
 docs = "https://www.kimi.com/code/docs/kimi-code/models"
 regions = "Kimi Coding 只有 api.kimi.com/coding 这一个产品面；Moonshot 的按量 API 是另一个产品（国内 api.moonshot.cn/v1、国际 api.moonshot.ai/v1，各自一套 key），roster 不重复收录同一批 k3 模型"
 console = "https://www.kimi.com/code/console"
-catalog_verified = "2026-11-01 本机 key 探到 6 个：kimi-for-coding(-highspeed)、k3、k3-256k、k3.1-pro(-highspeed) —— 六个都在 roster 里"
+catalog_verified = "2026-11-01 本机 key 探到 6 个：kimi-for-coding(-highspeed)、k3、k3-256k、k3.1-pro(-highspeed) —— 六个都在 roster 里；2026-12-22 官方模型页列 7 个，新增 k3.2-flash（文档核对，未本机探活）"
 retrieved = "2026-10-22"
 
 # 缓存保留时间：两档都明码收费，写一次付一次，命中只付 cache_read。
@@ -614,7 +629,7 @@ cache_ttl_tiers = { "5m" = 300, "1h" = 3600 }              # 另一档能明确�
   name = "Kimi 会员"
   months_cny = { Go = 49, Plus = 99, Pro = 199, Max = 699, Ultra = 1399 }
   months_usd = { Plus = 19, Pro = 39, Max = 99, Ultra = 199 }
-  gating = "Kimi Code 要 Plus 及以上；k3 要 Plus 及以上，1M 上下文要 Pro 及以上"
+  gating = "Kimi Code 要 Plus 及以上；k3.2-flash 与 k3 要 Plus 及以上，k3 系列的 1M 上下文要 Pro 及以上"
   topup = "单次最低 ¥25，每天最多 10 次、每天最多 ¥3,000，余额上限 ¥10,000"
   source = "https://www.kimi.com/help/membership/membership-overview"
   note = "两个帮助页都写了「最新价格请以会员购买页为准」，购买页是 JS 渲染的，这里是文档里的数字。"
@@ -727,6 +742,22 @@ cache_read = 2.00
 source = "https://platform.moonshot.cn/docs/pricing/chat"
 retrieved = "2026-10-22"
 write_fee_estimate = "5m ¥20.00 / 1h ¥40.00（照 k3 抄，同权重同价；官方价目页没有这个 id，未核实）"
+
+
+[[serving]]
+route = "kimi-coding"
+model = "k3.2-flash"
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.00
+output = 8.00
+cache_read = 0.04
+cache_write_5m = 2.00
+cache_write_1h = 4.00
+source = "https://www.kimi.com/zh-hans/resources/kimi-k3-2-flash-pricing"
+retrieved = "2026-12-22"
+note = "官方公布的开放平台计划价；截至 2026-12-22 API 尚未开放。Kimi Code 已上线该模型，Plus 及以上走订阅额度，不按这组单价扣费。"
 
 
 [[model]]
