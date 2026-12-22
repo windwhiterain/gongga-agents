@@ -4,7 +4,7 @@
 # 三张表现已覆盖全部 provider：`[[model]]` 是模型事实（只写一次），`[[route]]` 是接入面，
 # `[[serving]]` 说哪条 route 卖哪个模型。`[[provider]]` 那种内联旧形状仍然能读，见 README「三种表」。
 schema = 1
-updated = "2026-12-04"
+updated = "2026-12-22"
 timezone = "Asia/Shanghai"
 
 # ---------------------------------------------------------------------------
@@ -144,10 +144,11 @@ retrieved = "2026-10-31"
 id = "deepseek-official"
 name = "DeepSeek 官方"
 kind = "vendor"
+api = "openai-responses"
 key_env = "DEEPSEEK_API_KEY"
 homepage = "https://platform.deepseek.com"
 docs = "https://api-docs.deepseek.com"
-catalog_verified = "2026-11-01 /v1/models 返回 deepseek-flash、deepseek-v4-pro，与 roster 一致；Anthropic 面在同域 /anthropic"
+catalog_verified = "2026-12-22 本机 key 实测官方 base https://api.deepseek.com/models 返回 deepseek-flash、deepseek-v4-pro；Responses 官方 base_url 也是 https://api.deepseek.com"
 retrieved = "2026-10-22"
 
 # 缓存保留时间。官方只说"几个小时到几天"，而且明确是尽力而为 —— 没有可配的 TTL 旋钮，
@@ -165,14 +166,15 @@ cache_ttl_tier = "隐式（唯一一档，尽力而为）"
   [[route.endpoint]]
   id = "responses"
   api = "openai-responses"
-  base_url = "https://api.deepseek.com/v1"
+  base_url = "https://api.deepseek.com"
   auth = "bearer"
-  note = "默认面：没点名 api 时 openai-responses 胜出，reasoning item 会在 answer 前明确完成。"
+  note = "默认面：官方 Responses 指南与 Codex 接入都把 base_url 定为 https://api.deepseek.com；reasoning item 会在 answer 前明确完成。来源 https://api-docs.deepseek.com/zh-cn/guides/responses_api/ ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
-  base_url = "https://api.deepseek.com/v1"
+  base_url = "https://api.deepseek.com"
   auth = "bearer"
+  note = "官方 Chat Completions 服务地址是 https://api.deepseek.com（POST /chat/completions）；2026-12-22 本机 /models 实测 200。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -352,6 +354,7 @@ cache_ttl_tier = "隐式（唯一一档，5 分钟，命中即续期）"
   api = "anthropic-messages"
   base_url = "https://api.minimax.cn/anthropic"
   auth = "bearer"
+  note = "默认面：官方模型调用页明确标注 Anthropic 兼容为推荐路径，并说明 prompt cache 优势。来源 https://platform.minimaxi.com/docs/guides/text-generation ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "token-plan"
   api = "openai-completions"
@@ -559,9 +562,11 @@ retrieved = "2026-10-31"
 id = "kimi-coding"
 name = "Kimi 编程套餐（Moonshot coding plan）"
 kind = "vendor"
+api = "openai-responses"
 plan_kind = "coding_plan"
 key_env = "KIMI_CODING_API_KEY"
 homepage = "https://www.kimi.com/code"
+docs = "https://www.kimi.com/code/docs/kimi-code/models"
 regions = "Kimi Coding 只有 api.kimi.com/coding 这一个产品面；Moonshot 的按量 API 是另一个产品（国内 api.moonshot.cn/v1、国际 api.moonshot.ai/v1，各自一套 key），roster 不重复收录同一批 k3 模型"
 console = "https://www.kimi.com/code/console"
 catalog_verified = "2026-11-01 本机 key 探到 6 个：kimi-for-coding(-highspeed)、k3、k3-256k、k3.1-pro(-highspeed) —— 六个都在 roster 里"
@@ -579,6 +584,12 @@ cache_ttl_secs = 300                  # 规划用的数：`cache_ttl_tier` 那�
 cache_ttl_tier = "5m（默认档：请求不指定缓存时长就落这里）"
 cache_ttl_tiers = { "5m" = 300, "1h" = 3600 }              # 另一档能明确要到、且长度不同
 
+  [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://api.kimi.com/coding/v1"
+  auth = "bearer"
+  note = "默认面：官方模型配置页写明支持 Responses API 的工具应优先使用原生 Responses 格式。来源 https://www.kimi.com/code/docs/kimi-code/models ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
@@ -797,7 +808,7 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "openai-responses"
   base_url = "https://api.stepfun.com/v1"
   auth = "bearer"
-  note = "默认面：没点名 api 时 openai-responses 胜出，reasoning item 会在 answer 前明确完成。"
+  note = "默认面：官方 Responses API 文档直接给出 https://api.stepfun.com/v1/responses 与 OpenAI SDK 示例；reasoning item 会在 answer 前明确完成。来源 https://platform.stepfun.com/docs/zh/api-reference/responses/responses-create ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
@@ -822,7 +833,7 @@ cache_ttl_tier = "隐式（唯一一档）"
 id = "stepfun-plan"
 name = "阶跃星辰 StepFun（Step Plan 订阅）"
 kind = "vendor"
-api = "openai-responses"
+api = "openai-completions"
 key_env = "STEP_API_KEY"
 homepage = "https://platform.stepfun.com"
 regions = "国内 api.stepfun.com/step_plan/v1 · 国际 api.stepfun.ai/step_plan —— 两区 key 是否通用未验证"
@@ -830,7 +841,7 @@ docs = "https://platform.stepfun.com/docs/zh/step-plan/quick-start"
 catalog = "https://api.stepfun.com/step_plan/v1/models"
 catalog_verified = "2026-12-01 本机同一把 key 探到 plan 端点的 10 个模型；文本对话线是 step-5 / step-5-preview / step-3.7-flash / step-3.5-flash(-2603)，本 roster 登记前四个中的三个（preview 不登记）。2026-12-03 同 key 实测 /step_plan/v1/chat/completions 与 /step_plan/v1/responses 均返回 200。"
 retrieved = "2026-12-01"
-note = "与 stepfun route 同一把 key、不同的 base_url：这条走套餐 credit，那条走按量余额。2026-12-01 plan 端的 chat 曾返回 403 real_name_required；2026-12-03 同 key 已实测 chat 与 responses 都返回 200。"
+note = "与 stepfun route 同一把 key、不同的 base_url：这条走套餐 credit，那条走按量余额。官方 Step Plan 快速开始列出的 OpenAI 兼容入口是 Chat Completions，因此作为默认面；Responses 面保留为可选。2026-12-01 plan 端的 chat 曾返回 403 real_name_required；2026-12-03 同 key 已实测 chat 与 responses 都返回 200。"
 
 cache_ttl = "5 分钟（估 —— 与按量面同一套缓存机制）"
 cache_ttl_secs = 300
@@ -841,13 +852,13 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "openai-responses"
   base_url = "https://api.stepfun.com/step_plan/v1"
   auth = "bearer"
-  note = "Step Plan 的 Responses 面，实测 200回显 step-5"
+  note = "可选 Responses 面，2026-12-03 本机实测 200 回显 step-5；官方 Step Plan 快速开始未列出该协议。"
   [[route.endpoint]]
   id = "step-plan"
   api = "openai-completions"
   base_url = "https://api.stepfun.com/step_plan/v1"
   auth = "bearer"
-  note = "Step Plan 订阅端点；Anthropic SDK 的 base 是 https://api.stepfun.com/step_plan（不带 /v1）"
+  note = "默认面：官方 Step Plan 快速开始列出的 OpenAI 兼容入口。Anthropic SDK 的 base 是 https://api.stepfun.com/step_plan（不带 /v1）。来源 https://platform.stepfun.com/docs/zh/step-plan/quick-start ，2026-12-22 核对。"
 
   [route.plan]
   name = "Step Plan"
@@ -1006,9 +1017,10 @@ retrieved = "2026-10-31"
 id = "xiaomi-mimo"
 name = "小米 MiMo"
 kind = "vendor"
+api = "openai-responses"
 key_env = "XIAOMI_API_KEY"
 homepage = "https://platform.xiaomimimo.com"
-docs = "https://mimo.mi.com"
+docs = "https://mimo.mi.com/docs/zh-CN/integration/codex-configuration"
 catalog = "https://api.xiaomimimo.com/v1/models"
 catalog_verified = "2026-11-01 本机 key 探到 7 个：mimo-v2.6-flash / -pro / -pro-ultraspeed，加 mimo-v2.5-asr / tts / tts-voiceclone / tts-voicedesign —— 10-22 那次列出的 mimo-v2.5-pro 已经不在目录里"
 retrieved = "2026-10-22"
@@ -1024,6 +1036,12 @@ cache_ttl_estimate_source = "依据是官方自述基于 SGLang HiCache 把 KV �
 cache_ttl_secs = 3600                 # 规划用的数：`cache_ttl_tier` 那一档
 cache_ttl_tier = "隐式（唯一一档，1–6 小时）"
 
+  [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://api.xiaomimimo.com/v1"
+  auth = "bearer"
+  note = "默认面：官方 Codex 配置使用该 base_url 并指定 wire_api = responses；2026-12-22 本机最小 Responses 请求实测 200。来源 https://mimo.mi.com/docs/zh-CN/integration/codex-configuration 。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
@@ -1159,6 +1177,7 @@ note = "2026-11-02 上线，2.5-Preview（2026-09-25）的正式版。官方 Qui
 id = "longcat"
 name = "美团 LongCat"
 kind = "vendor"
+api = "openai-completions"
 # 这一家实测需要 `prompt_cache_key`：同一会话无 key 0/5 命中，带 key 5/5（19968 of 20013
 # tokens）。字段是文档化的路由提示，不是缓存键——值由服务端给（会话目录）。别的 provider
 # 不写这个字段就不发，因为没文档化它的端点既买不到收益，还可能因未知字段整请求失败。
@@ -1167,6 +1186,7 @@ cache_affinity = true
 key_env = "LONGCAT_API_KEY"
 key_prefix = "ak_"
 homepage = "https://longcat.chat"
+docs = "https://longcat.chat/platform/docs"
 catalog = "https://api.longcat.chat/openai/v1/models"
 catalog_verified = "2026-11-04 本机 key 探到 3 个：LongCat-2.5-Preview、LongCat-2.5、LongCat-2.0；/models 对 2.5 与 2.5-Preview 都返回 context_window=1048576 / max_output_tokens=262144，对 2.0 返回 131072"
 retrieved = "2026-10-22"
@@ -1187,6 +1207,7 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "openai-completions"
   base_url = "https://api.longcat.chat/openai/v1"
   auth = "bearer"
+  note = "默认面：官方快速开始先给 OpenAI 兼容格式与 /v1/chat/completions；未声明 Responses。来源 https://longcat.chat/platform/docs ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -1349,14 +1370,16 @@ retrieved = "2026-10-31"
 id = "qwen-token-plan"
 name = "阿里百炼 · 个人 Token Plan"
 kind = "vendor"
+api = "openai-responses"
 plan_kind = "token_plan"
 key_prefix = "sk-sp-"
 key_env = "QWEN_API_KEY"
 homepage = "https://modelstudio.console.alibabacloud.com"
-catalog = "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/models"
-catalog_verified = "2026-11-17 本机套餐 key 探到 23 个：新增 qwen4-max 正式版（11-16 上线，wire id 与返回 model 都是 qwen4-max，无别名）；qwen4-max-preview 仍在目录里，11-25 24:00 下线。其余 qwen3.8-max / -flash、qwen3.7-max / -plus、qwen3.6-flash、auto、decision-model-preview、glm-5.2 / glm-5.3、deepseek-v4-flash / -pro / -v4.1-flash / -v4.1-flash-1017，以及图像和音频的几个"
+docs = "https://help.aliyun.com/zh/model-studio/codex"
+catalog = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models"
+catalog_verified = "2026-12-22 本机套餐 key 实测新官方域名 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models 返回 25 个；旧 qianwenaiapi 域名同时实测也返回 25 个。目录含 qwen4-max 正式版、qwen3.8-max / -flash、qwen3.7-*、qwen3.6-flash、auto、decision-model-preview、glm-5.2 / glm-5.3、deepseek-v4-flash / -pro / -v4.1-flash / -v4.1-flash-1017，以及图像和音频的几个"
 retrieved = "2026-11-17"
-note = "这个主机是通义千问 MaaS 的产品端点，不是内置的 ap-southeast-1 国际区；套餐 key 与 DashScope 按量 key 是两份凭据。套餐目录里混着 glm-5.2 / glm-5.3（智谱）和 deepseek-v4*（DeepSeek）—— 那是三方经百炼路由，不是阿里的模型，一条都不收；deepseek 的忙闲价格也不替它们算。qwen4-max 与 qwen4-max-preview 目前都只在 Token Plan 上卖：2026-11-17 本机 DashScope 按量 key 的目录（182 个）里没有 qwen4-max；官方说正式版也开放按量 API，但走的是 qwencloudapi.com 的新区域端点，不是这条 route 的 dashscope.aliyuncs.com，故按量面暂不收。"
+note = "官方现行 Token Plan 域名是 token-plan.cn-beijing.maas.aliyuncs.com；旧 token-plan.maas.qianwenaiapi.com 仍可用，但新文档统一使用新域名。套餐 key 与 DashScope 按量 key 是两份凭据。套餐目录里混着 glm-5.2 / glm-5.3（智谱）和 deepseek-v4*（DeepSeek）—— 那是三方经百炼路由，不是阿里的模型，一条都不收；deepseek 的忙闲价格也不替它们算。qwen4-max 目前只在 Token Plan 上卖：2026-11-17 本机 DashScope 按量 key 的目录（182 个）里没有 qwen4-max；官方说正式版也开放按量 API，但走的是 qwencloudapi.com 的新区域端点，不是这条 route 的 dashscope.aliyuncs.com，故按量面暂不收。"
 
 # 缓存保留时间：两种缓存两套规则，别混成一个数。
 cache_ttl = "显式缓存 5 分钟、命中即重置；隐式缓存无固定有效期，系统定期清理长时间未使用的"
@@ -1370,14 +1393,20 @@ cache_ttl_secs = 300                  # 规划用的数：`cache_ttl_tier` 那�
 cache_ttl_tier = "隐式（不指定 cache_control 就落这里；显式另算，见 cache_ttl_note）"
 
   [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+  auth = "bearer"
+  note = "默认面：官方 Codex 接入使用该 base_url 与 wire_api = responses；2026-12-22 本机最小 Responses 请求实测 200、回显 qwen3.8-max。来源 https://help.aliyun.com/zh/model-studio/codex 。"
+  [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
-  base_url = "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"
+  base_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
   auth = "bearer"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
-  base_url = "https://token-plan.maas.qianwenaiapi.com/apps/anthropic"
+  base_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic"
   auth = "bearer"
 
   [route.plan]
@@ -1454,6 +1483,7 @@ cache_ttl_tier = "隐式（不指定 cache_control 就落这里；显式另算�
 id = "qwen-dashscope"
 name = "阿里百炼 DashScope 按量"
 kind = "vendor"
+api = "openai-responses"
 key_env = "DASHSCOPE_API_KEY"
 homepage = "https://bailian.console.aliyun.com"
 regions = "国内 dashscope.aliyuncs.com/compatible-mode/v1 · 国际 dashscope-intl.aliyuncs.com/compatible-mode/v1 —— 两套 key，混用会 401 或 404"
@@ -1481,9 +1511,9 @@ cache_ttl_tier = "隐式（不指定 cache_control 就落这里；显式另算�
   [[route.endpoint]]
   id = "qwen-native"
   api = "openai-responses"
-  base_url = "https://dashscope.aliyuncs.com/api/v2/apps/protocols/compatible"
+  base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
   auth = "bearer"
-  note = "百炼自己的 Responses 兼容面；多数第三方模型只有 compatible-mode 一条路。"
+  note = "默认面：官方 Responses 文档已停用旧 /api/v2/apps/protocols/compatible-mode/v1 路径，现行路径是 /compatible-mode/v1/responses；并建议迁移到业务空间专属域名。来源 https://help.aliyun.com/zh/model-studio/compatibility-with-openai-responses-api ，2026-12-22 核对。"
 
   [[route.quota_query]]
   id = "none-by-api-key"
@@ -1692,6 +1722,7 @@ note = "Hy-Role 的最新版；本机 2026-11-17 实测可对话调用，输出�
 id = "tencent-tokenhub"
 name = "腾讯云 TokenHub"
 kind = "vendor"
+api = "openai-completions"
 # 官方《提升 Cache 命中率指南》给了两条调高命中的手段：请求体里 `prompt_cache_key`
 # （填 conversation_id）与 HTTP 头 `X-Session-ID`（把人固定到同一推理实例）。两条都是免费的路由
 # 提示、都不创建缓存；服务端给两者的值都是会话目录。本机 2026-11-17 用 API key 只核了目录与
@@ -1702,6 +1733,7 @@ key_env = "TENCENT_API_KEY"
 # 实测的这把 key 前缀是 sk-（不是订阅 key 的 sk-tp-）；2026-11-17 用它打 /v1 通过、/plan/v3 401。
 key_prefix = "sk-"
 homepage = "https://cloud.tencent.com/product/hub"
+docs = "https://cloud.tencent.com/document/product/1823/130079"
 catalog_verified = "2026-11-17 本机 API key 实测 GET https://tokenhub.tencentmaas.com/v1/models 返回 133 个（带 status / context_length / max_output_tokens），其中混元自家文本对话在线的有 hy4-flash（新登记）、hy4、hy3；三方托管（DeepSeek/GLM/Kimi/MiniMax/MiMo/Step 等）与图像/视频/3D/语音模型仍一条不收"
 tokenhub_plan = "计划制，按额度包计费（DescribeTokenPlan 查余量）。官方模型清单里除混元自家外，挂着一整排三方托管：DeepSeek 全系、GLM-5.3/-5.3-Flash/-5.3-FlashX/GLM-5.2/GLM-5V-Turbo、Kimi K3.1 Pro(-Highspeed)/K3/K2.8 Preview/K2.7 Code(-Highspeed)/K2.6、MiniMax M3.1-Flash/M3/M2.7、Qwen3.5 Flash/Plus、MiMo V2.6 Pro/Flash、Vidu 图像视频 —— 都不是腾讯的模型，一条都不收"
   plan_note = "Token Plan 个人版 Lite $7 / Standard $17 / Pro $51 / Max $103（每月，intl 文档在案；CN 价未查）；Coding Plan Lite ¥40 / Pro ¥200 每月，5 小时 / 周 / 月三档窗口。两个套餐都是「同一套餐内全模型任意切换」，也就是说三方模型也能用 —— 能用不等于该收进 roster"
@@ -1730,7 +1762,13 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "openai-completions"
   base_url = "https://tokenhub.tencentmaas.com/v1"
   auth = "bearer"
-  note = "2026-11-17 本机 API key 实测：/v1/models 列目录、/v1/chat/completions 对话都通（hy4-flash 返回 1 个 reasoning token）。服务端按 api 名取第一条匹配端点，所以这条实测可用的放前面；官方主机还有新加坡 tokenhub-intl.tencentmaas.com，CN key 与 intl key 不通用。"
+  note = "默认面：官方语言模型调用概览把 Chat Completions 称为最通用、覆盖全部模型；Responses 是支持模型有限的新接口。2026-11-17 本机 API key 实测 /v1/chat/completions 对话通。来源 https://cloud.tencent.com/document/product/1823/130079 ，2026-12-22 核对。"
+  [[route.endpoint]]
+  id = "responses"
+  api = "openai-responses"
+  base_url = "https://tokenhub.tencentmaas.com/v1"
+  auth = "bearer"
+  note = "可选 Responses 面：官方现行文档列出 /v1/responses；2026-12-22 本机最小请求实测 200、回显 hy4-flash。"
   [[route.endpoint]]
   id = "openai-plan"
   api = "openai-completions"
@@ -1880,6 +1918,7 @@ retrieved = "2026-10-31"
 id = "dots-studio"
 name = "Dots Studio（点点，小红书）"
 kind = "vendor"
+api = "openai-completions"
 key_env = "DOTS_API_KEY"
 key_prefix = "ak_"
 homepage = "https://dots.ai"
@@ -1908,6 +1947,7 @@ cache_ttl_tier = "隐式（唯一一档）"
   api = "openai-completions"
   base_url = "https://note3-prev-api.askdiandian.com/v1"
   auth = "api-key-header"          # 请求头名就叫 api-key，这是最容易踩的坑
+  note = "默认面：官方接口文档先给 OpenAI Chat Completions，并明确没有 /v1/responses。来源 https://dots.ai/platform/docs ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -2059,7 +2099,7 @@ cache_ttl_tier = "隐式（唯一一档；过期时间官方 unverified，1 小�
   api = "openai-responses"
   base_url = "https://open.bigmodel.cn/api/v1"
   auth = "bearer"
-  note = "与对话补全不是同一个基址（/api/v1 而非 /api/paas/v4），国际站 https://api.z.ai/api/v1。这一面默认 store=false、流式结束不发 `data: [DONE]`、没有 cancel、超时 7200 秒 —— 按标准 OpenAI Responses 写的客户端会在三处以上不同"
+  note = "默认面：官方 Response API 文档与 Codex 接入都使用 /api/v1；2026-12-22 核对。来源 https://docs.bigmodel.cn/cn/guide/develop/responses/introduction 。与对话补全不是同一个基址（/api/v1 而非 /api/paas/v4），国际站 https://api.z.ai/api/v1。这一面默认 store=false、流式结束不发 `data: [DONE]`、没有 cancel、超时 7200 秒 —— 按标准 OpenAI Responses 写的客户端会在三处以上不同"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -2238,6 +2278,7 @@ note = "窗口只有 256k，比 lite 小一截、比 lite 贵：买的是速度�
 id = "bytedance-ark"
 name = "字节跳动 火山方舟（Doubao Seed）"
 kind = "vendor"
+api = "openai-responses"
 # 官方把 `prompt_cache_key` 记为路由提示（每个值每分钟最多 15 次请求），配隐式缓存用；
 # 它不创建缓存、不计费，只提高请求落在已持有该前缀的节点上的概率。本机没有这把 key，未实测。
 cache_affinity = true
@@ -2278,7 +2319,7 @@ cache_ttl_tiers = { implicit = 300, explicit_1h = 3600, explicit_7d = 604800 } #
   api = "openai-responses"
   base_url = "https://ark.cn-beijing.volces.com/api/v3"
   auth = "bearer"
-  note = "同一个 base_url 下的 /responses；官方快速入门示例用的就是它"
+  note = "默认面：官方 OpenCode 与 OpenClaw 接入文档明确推荐 Responses API，称推理效果更好。来源 https://docs.volcengine.com/docs/ark/ai-tools-opencode?lang=zh ，2026-12-22 核对。同一个 base_url 下的 /responses；官方快速入门示例用的就是它。"
   [[route.endpoint]]
   id = "coding-openai"
   api = "openai-completions"
@@ -2462,6 +2503,7 @@ retrieved = "2026-11-17"
 id = "baidu-qianfan"
 name = "百度千帆（文心）"
 kind = "vendor"
+api = "openai-completions"
 key_env = "QIANFAN_API_KEY"
 homepage = "https://cloud.baidu.com/product/qianfan_home"
 docs = "https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb"
@@ -2493,6 +2535,7 @@ cache_ttl_tier = "隐式（唯一一档；命中是否续期官方没说）"
   api = "openai-completions"
   base_url = "https://qianfan.baidubce.com/v2"
   auth = "bearer"
+  note = "默认面：官方快速开始与 OpenAI SDK 兼容介绍都使用 https://qianfan.baidubce.com/v2 的 Chat Completions。来源 https://cloud.baidu.com/doc/qianfan/s/rmh4stn9m ，2026-12-22 核对。"
 
   [[route.quota_query]]
   id = "none-by-api-key"
@@ -2507,6 +2550,7 @@ cache_ttl_tier = "隐式（唯一一档；命中是否续期官方没说）"
 id = "qianfan-token-plan"
 name = "百度千帆 · Token Plan 个人版"
 kind = "vendor"
+api = "openai-completions"
 plan_kind = "token_plan"
 key_env = "QIANFAN_TOKEN_PLAN_API_KEY"
 homepage = "https://console.bce.baidu.com/qianfan/tokenPlan"
@@ -2535,7 +2579,7 @@ cache_ttl_tier = "隐式（与按量面同一套机制，未单独验证）"
   api = "openai-completions"
   base_url = "https://qianfan.baidubce.com/v2/tokenplan/personal"
   auth = "bearer"
-  note = "本机实测通的唯一一面"
+  note = "默认面：官方 Token Plan 快速开始先列 OpenAI 兼容地址；本机 2026-11-15 已实测该面 200，也是当时实测通的唯一一面。来源 https://cloud.baidu.com/doc/qianfan/s/kmracfgi2 ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -2750,6 +2794,7 @@ cache_read = 0.04
 id = "opencode-go"
 name = "OpenCode Go"
 kind = "relay"
+api = "openai-completions"
 key_env = "OPENCODE_API_KEY"
 homepage = "https://opencode.ai/docs/zh-tw/go/"
 # 中转站模型随订阅变化、数量多，无法逐个静态配置：启动时由脚本 GET /models 并
@@ -2767,6 +2812,7 @@ retrieved = "2026-11-08"
   api = "openai-completions"
   base_url = "https://opencode.ai/zen/go/v1"
   auth = "bearer"
+  note = "默认面：官方 Go 文档列出的主要端点是 /chat/completions；2026-12-03 本机多个模型已实测该面。来源 https://opencode.ai/docs/go/ ，2026-12-22 核对。"
 
   [[route.quota_query]]
   id = "go-usage"
@@ -2979,6 +3025,7 @@ note = "官方定价页把 step-5 与 step-5-preview 放在同一行，同为 7/
 id = "gongga-official"
 name = "gongga 官方免费端点"
 kind = "community"
+api = "openai-responses-memory-mask"
 # 空串 = 这条路不要密钥。README「密钥政策」里的例外只有这一种写法：
 # 没有要查的名字，也没有要发的头。
 key_env = ""
@@ -3135,9 +3182,9 @@ note = "本机按量 key 打端点返回 401 Invalid API Key（2026-12-01 实测
 id = "tencent-tokenhub-plan"
 name = "腾讯云 TokenHub（Token Plan）"
 kind = "vendor"
-api = "openai-responses"
+api = "openai-completions"
 key_env = "TENCENT_API_KEY"
-note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订阅 key；补齐写进 ~/.agents/keys.toml 的 tencent-tokenhub-plan 一行。Anthropic 面是 https://tokenhub.tencentmaas.com/plan/anthropic。套餐说明见 tencent-tokenhub route。"
+note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订阅 key；补齐写进 ~/.agents/keys.toml 的 tencent-tokenhub-plan 一行。默认沿用官方 Token Plan 文档的 OpenAI 兼容 Chat Completions 入口 /plan/v3；Anthropic 面是 https://tokenhub.tencentmaas.com/plan/anthropic。套餐说明见 tencent-tokenhub route。"
 
   [[route.endpoint]]
   id = "openai-plan-responses"
@@ -3154,10 +3201,16 @@ note = "本机按量 key 打端点返回 401（2026-12-01 实测），需要订�
 id = "minimax-cn-plan"
 name = "MiniMax（M Plan）"
 kind = "vendor"
-api = "openai-responses"
+api = "anthropic-messages"
 key_env = "MINIMAX_CN_API_KEY"
-note = "M Plan 端点与按量面同 base_url（/v1），靠 key 类型区分计费；本机同一把 key 两面都 200（2026-12-01 实测）。套餐说明见 minimax-cn route 的 [route.plan]。"
+note = "M Plan 与按量面同主机，靠 key 类型区分计费；官方 M Plan 快速开始明确推荐 Anthropic SDK，因此默认面改为 Anthropic。本机同一把 key 的 OpenAI 两面 2026-12-01 实测都 200。套餐说明见 minimax-cn route 的 [route.plan]。"
 
+  [[route.endpoint]]
+  id = "anthropic"
+  api = "anthropic-messages"
+  base_url = "https://api.minimax.cn/anthropic"
+  auth = "bearer"
+  note = "默认面：官方 M Plan 快速开始使用 Anthropic SDK，并把 Anthropic 兼容标为推荐。来源 https://platform.minimaxi.com/docs/m-plan/quickstart ，2026-12-22 核对。"
   [[route.endpoint]]
   id = "token-plan-responses"
   api = "openai-responses"
