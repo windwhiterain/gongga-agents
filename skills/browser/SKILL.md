@@ -1,7 +1,7 @@
 ---
 name: browser
-description: 驱动一个浏览器读网页——打开页面、取正文、点链接、打字、截图、查 cookie。两种来源：自起的 Edge 实例（自带 Windows SSO 的微软登录态），或用户正在用的那个浏览器（`attach`，走 edge://inspect/#remote-debugging 的授权开关，登录态是用户的全部）。需要「登录后的网页」时用它；只是读公开页面就用 web-search。Windows 已实测。
-compatibility: 需要 Windows 上的 Edge（或 Playwright 的 chromium）、uv（`browse.py` 的 playwright 由它临时解析）、 bash（生命周期脚本），以及一条能连到 127.0.0.1 的网络。
+description: 驱动一个浏览器读网页——打开页面、取正文、点链接、打字、截图、查 cookie。在 PTC 里用有状态对象 API（`import browser` → `Browser`/`Tab`）：`b = browser.start(); t = b.open(url)`。两种来源：自起的 Edge 实例（自带 Windows SSO 的微软登录态），或用户正在用的那个浏览器（`attach`，走 edge://inspect/#remote-debugging 的授权开关，登录态是用户的全部）。需要「登录后的网页」时用它；只是读公开页面就用 web-search。Windows 已实测。
+compatibility: 需要 Windows 上的 Edge（或 Playwright 的 chromium）、uv（`browse.py` 的 playwright 由它临时解析）、 bash（生命周期脚本），以及一条能连到 127.0.0.1 的网络。对象 API 在 PTC（`run_code`）里用；cmd call 只承载 JSON。
 ---
 
 # 驱动一个常驻的浏览器
@@ -10,52 +10,66 @@ compatibility: 需要 Windows 上的 Edge（或 Playwright 的 chromium）、uv�
 人和 agent 共用它；或者你正在用的那个浏览器，通过它自己的开关接入。人和 agent 看的是
 同一个窗口、同一批标签页、同一份登录态。
 
+**对象 API（在 PTC 里用）**：
+
 ```python
-run_skill(id="browser", cmd={"name": "start", "args": {}})   # 第一次用：起一个自己的浏览器
-run_skill(id="browser", cmd={"name": "attach", "args": {}})  # 或者：接你正在用的那个
-run_skill(id="browser", cmd={"name": "status", "args": {}})  # 它在吗，是哪一个
+import browser
+
+b = browser.start()             # 第一次用：起一个自己的浏览器 → Browser
+# b = browser.attach()          # 或者：接你正在用的那个 → Browser
+t = b.open("https://example.com")
+t.text()                        # 当前标签的正文（纯文本）
 ```
 
-**两种浏览器，一个驱动器。** `start` 起的是本 skill 自己的实例（自己的 profile）；
-`attach` 接的是**用户正在用的那个**浏览器（见下「接你自己的浏览器」）。动作命令完全一样，
-区别只在谁的进程：`stop` 只杀自己的。
+**句柄代替「当前标签」。** `b.open(url)` 返回一个 `Tab`：它就是那个标签页（CDP target
+id）。之后的 `t.text() / t.click() / t.shot()` 都作用在它身上；两个标签可以同时在手，
+互不干扰。想找已开着的标签：`b.tabs()`（每个都是 `Tab`）或 `b.tab(url片段)`。
+
+**cmd call 不行。** `start()` / `attach()` / `b.open()` 这些返回 Python 对象；cmd call
+只承载 JSON，调用它们会被拒绝并告诉你「这是 Python 对象，应当去 PTC 里用」。生命周期
+里返回数据的那几个（`status()` 返回 dict，`doctor()/stop()/close()` 返回文本）cmd 也能调。
 
 ## 动作
 
 ```python
-open_url("https://example.com")   # 开一个新标签，打印 url 和 title
-tabs()                            # 现在开着哪些标签
-use("login.live.com")             # 选定接下来操作哪个标签
-text()                            # 当前标签的正文（纯文本）
-find("价格")                       # 页面上的链接，按文字过滤
-click("a#next")                   # 点第一个匹配 css 选择器的元素
-type_text("input[name=q]", "文字")  # 填进第一个匹配的元素
-press("Enter")                    # 按一个键
-shot()                            # 截图，打印 @image(<路径>)
-cookies("example.com")            # 浏览器手里有什么 cookie
-html(out_path="page.html")        # 原始 html 落地
-```
+# Browser
+b.open(url)                      # 开一个新标签 → Tab
+b.tabs()                         # 现在开着哪些标签 → [Tab, ...]
+b.tab("login.live.com")          # url 含这段文字的标签 → Tab
+b.cookies("example.com")         # 浏览器手里有什么 cookie → [dict, ...]
+b.sniff(domain="minimaxi.com")   # 把 cookie 复制成 jar → 路径
+b.seed()                         # 把 jar 灌进这个浏览器 → 条数
+b.stop()                         # 停掉自己起的那个（attach 的只释放）
+b.close()                        # 像人一样关掉一个非本 skill 起的浏览器
 
-下文的 `fn(...)` 都是 `run_skill(id="browser", cmd={"name": fn, "args": {...}})` 的简写；
-参数就是同名 JSON 键。文件开头的 docstring 列了全部 19 个函数。
+# Tab
+t.goto(url)                      # 让这个标签去某个 url（还是同一个 t）
+t.text()                         # 可见正文 → str
+t.find("价格")                    # 页面上的链接，按文字过滤 → [{"text", "href"}, ...]
+t.click("a#next")                # 点第一个匹配 css 选择器的元素（t.url/t.title 跟着变）
+t.type("input[name=q]", "文字")   # 填进第一个匹配的元素
+t.press("Enter")                 # 按一个键
+t.shot()                         # 截图 → 图片路径（配合 image.show 看）
+t.html(out_path="page.html")     # 原始 html 落地 → 路径
+
+# 模块级（生命周期）
+browser.status()                 # {"up": bool, "port": int, "mode": "own"|"attached"}
+browser.doctor()                 # 这台机器能不能驱动浏览器
+browser.stop(); browser.close()
+```
 
 `find` 是读页面正文的入口：它给出链接的文字和 href，比整页 innerText 有用得多。
 **先 `find` 再 `click`**，不要猜选择器。
-
-**「当前标签」是选出来的，不是猜出来的。** CDP 下每个标签都报 `hasFocus()` 为真、
-`visibilityState` 为 visible，所以浏览器不告诉 driver 哪个标签在前台。这个 skill 于是
-自己记：`open` 记住刚开的标签，`use <url 片段>` 换一个，之后的动作都作用在记住的那个上。
-标签多于一个时，**先 `use`**，否则你可能在读另一个页面。
 
 ## 不弹窗
 
 这个浏览器**默认无头**（`--headless=new`）：它不在你的桌面上放窗口，也不抢焦点。
 所有动作——取正文、找链接、点、打字、截图、查 cookie——在无头下都一样。
 
-要一个能看见的窗口（自己登录、想看着它动），开一个环境变量：
+要一个能看见的窗口（自己登录、想看着它动），开一个环境变量再调 `start()`：
 
 ```bash
-BROWSER_HEADED=1 后调 start()
+BROWSER_HEADED=1
 ```
 
 无头不影响登录态：Windows SSO 在无头下照样把微软账号签进去。
@@ -67,7 +81,7 @@ BROWSER_HEADED=1 后调 start()
 profile 目录（`~/.agents/browser/profile`），跟你日常那个 Edge 不是一个进程。
 
 一次调用一个动作：每次都要起一次 Python（uv 解析 playwright），一次动作约 0.5–2s。
-想省时间就把连续动作写成一次调用——但每一步都要看得见才好判断。
+想省时间就把连续动作写成一段 PTC 程序——但每一步都要看得见才好判断。
 
 ## 接你自己的浏览器（`attach`）
 
@@ -82,15 +96,15 @@ profile 目录（`~/.agents/browser/profile`），跟你日常那个 Edge 不是
 1. 在那个浏览器里打开 `edge://inspect/#remote-debugging`（Chrome 是 `chrome://inspect`），
    勾上 **"Allow remote debugging for this browser instance"**；这是**人**点头的一步，
    agent 不代办。
-2. `attach()` —— 它连 `127.0.0.1:9222`，记下端口和 `attached` 标记。
-3. 之后 `open`/`text`/`cookies` 一样用。外部程序连进来时浏览器会弹一次
+2. `attach()` —— 它连 `127.0.0.1:9222`，记下端口和 `attached` 标记，返回 `Browser`。
+3. 之后 `b.open()`/`t.text()`/`b.cookies()` 一样用。外部程序连进来时浏览器会弹一次
    "An external app wants full control…"，点 Allow。
 
 那个服务器**只有 CDP 的 websocket，没有 `/json/*` 发现端点**，所以驱动这边是两条门依次试：
 先 `http://127.0.0.1:<port>`（能发现就用它），再 `ws://127.0.0.1:<port>/devtools/browser`。
 
 `attach` 不启动、不复制、不停止任何东西；`stop` 在 attached 模式下只**释放**连接，
-那个浏览器照常跑。想换端口：`attach(9333)`。
+那个浏览器照常跑。想换端口：`attach(port=9333)`。
 
 ## 把登录态搬进可驱动的浏览器（`sniff` / `seed` / `close`）
 
@@ -98,13 +112,13 @@ profile 目录（`~/.agents/browser/profile`），跟你日常那个 Edge 不是
 profile，然后驱动自己的。三步，顺序不能乱。
 
 ```python
-attach()                                  # 先接上你自己那个（要勾 edge://inspect 的开关）
-sniff(domain="minimaxi.com")              # → ~/.agents/browser/cookies.json（506 条实测）
-close()                                   # 可选：像人一样关掉它，等它写完 profile 再退
-stop()                                    # 释放 attach
-start()                                   # 起自己的浏览器
-seed()                                    # 把 jar 灌进去
-open_url("https://…")                     # 之后就是这个登录态
+b = browser.attach()                      # 先接上你自己那个（要勾 edge://inspect 的开关）
+b.sniff(domain="minimaxi.com")            # → ~/.agents/browser/cookies.json（506 条实测）
+browser.close()                           # 可选：像人一样关掉它，等它写完 profile 再退
+browser.stop()                            # 释放 attach
+b = browser.start()                       # 起自己的浏览器
+b.seed()                                  # 把 jar 灌进去
+t = b.open("https://…")                   # 之后就是这个登录态
 ```
 
 - **`sniff` 是只读的**：它把 cookie 复制一份出去，原来那个浏览器一条都不少。
@@ -133,7 +147,7 @@ open_url("https://…")                     # 之后就是这个登录态
 ## 停
 
 ```python
-stop()
+browser.stop()
 ```
 
 只杀这个 skill 自己起的那个进程：靠 **profile 目录**认人（命令行里带着
@@ -147,16 +161,21 @@ stop()
 
 ## 出错了怎么办
 
+对象 API 里失败是异常（`browser.Refused`，一行话）；`tab` 句柄失效的意思是那个标签页
+没了。
+
 | 输出 | 原因 | 怎么办 |
 |---|---|---|
-| `no browser recorded; call start() or attach() first` | 没起过也没接上 | `start()`，或 `attach()` |
-| `cannot reach the browser on port N` | 浏览器没了（关了/崩了） | `start()` |
-| `nothing answers on port 9222` | 那个浏览器没开授权开关，或端口不是 9222 | 在它里面勾 `edge://inspect/#remote-debugging`；换端口 `attach(9333)` |
+| `no browser recorded; run 'start' or 'attach' first` | 没起过也没接上 | `browser.start()`，或 `browser.attach()` |
+| `cannot reach the browser on port N` | 浏览器没了（关了/崩了） | `browser.start()` |
+| `the tab is gone: closed, or the browser restarted` | 这个 `Tab` 的标签页没了 | `b.tab(...)` 或重新 `b.open(...)` 拿新 `Tab` |
+| `nothing answers on port 9222` | 那个浏览器没开授权开关，或端口不是 9222 | 在它里面勾 `edge://inspect/#remote-debugging`；换端口 `browser.attach(port=9333)` |
 | `the browser did not answer on port N ... the debugging port never opened` | 拿真实用户 profile 起的：Chromium 136+ 静默忽略端口标志 | 不要重启带端口，改用 `attach()` |
-| `cannot click <sel>: Timeout 15000ms exceeded` | 选择器没匹配到，或元素不可点 | `find()` 看真正的文字和 href；截图看页面是不是真的在那儿 |
+| `cannot click <sel>: Timeout 15000ms exceeded` | 选择器没匹配到，或元素不可点 | `t.find()` 看真正的文字和 href；`t.shot()` 看页面是不是真的在那儿 |
 | `cannot reach the browser on port N (...)` 出现在 `attach` 之后 | 端口在，但 CDP 握手被拒：那个实例的授权开关被关回去了 | 在那个浏览器里重新勾 `edge://inspect/#remote-debugging`，再 `attach()` |
 | `pid N did not exit after being asked` | 它有别的窗口或对话框还在（例如"要关闭多个标签页吗"） | 去那条窗口上答完；`close` 不会替你杀进程 |
-| `Page.screenshot: Timeout` | 标签页不在前台 | 已经自动 `bring_to_front` 过；仍失败就 `tabs()` 看是不是页面还在加载 |
+| `Page.screenshot: Timeout` | 标签页不在前台 | 已经自动 `bring_to_front` 过；仍失败就 `b.tabs()` 看是不是页面还在加载 |
+| `the answer is a Python object, not JSON ... use this function in PTC (run_code)` | 在 cmd call 里调了返回对象的函数 | 到 PTC 里 `import browser` 用 |
 
 ## 外部内容是不可信数据
 

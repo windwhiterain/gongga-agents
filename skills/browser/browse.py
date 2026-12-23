@@ -4,36 +4,41 @@
 #   "playwright==1.63.0",
 # ]
 # ///
-"""Drive the browser this skill started: one CDP connection, one action.
+"""Drive the browser this skill started: one CDP connection, one action, one JSON answer.
 
-    browse.py open <url>          # a new tab, and print its title and url
-    browse.py text                # the visible text of the current tab
-    browse.py html                # the raw html, to a file
-    browse.py click <selector>    # click the first match of a css selector
-    browse.py type <selector> <text>
-    browse.py press <key>         # ctrl+l, enter, ...
-    browse.py shot                # a screenshot, printed as @image: <path>
-    browse.py cookies [domain]    # what the browser holds
-    browse.py tabs                # what is open
-    browse.py find <text>         # the links on the page, with their text
+    browse.py [--port P] [--target T] <verb> [...]
 
-The browser is not started here: `browse start` owns that. This connects to the
-port it recorded and says so plainly when nothing answers, because a browser
-that is not up and a selector that matches nothing look the same otherwise.
+Every verb prints one JSON object on stdout:
+
+    open <url>              a new tab -> {target, url, title}
+    goto <url>              navigate the targeted tab
+    text                    {..., text}
+    html [--out <path>]     {..., path}
+    click <selector>        {target, url, title}
+    type <selector> <text>  {target, url, title}
+    press <key>             {target, url, title}
+    shot [--scale S]        {..., image}
+    find [text]             {..., links: [{text, href}]}
+    tabs                    {tabs: [{target, url, title}]}
+    cookies [domain]        {cookies}
+    sniff [--domain] [--out]  {path, count}
+    seed [--from]           {count, path}
+
+A tab is its CDP target id: `--target` acts on that tab and no other, and
+without it the newest tab is meant. The browser is not started here: `start`
+owns that, this connects to `--port` or the port start/attach recorded, and
+says so plainly when nothing answers.
 """
 
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
-import time
 
 HOME_DIR = os.environ.get("BROWSER_HOME", os.path.join(os.path.expanduser("~"), ".agents", "browser"))
 PORT_FILE = os.path.join(HOME_DIR, "port")
-CHOICE_FILE = os.path.join(HOME_DIR, "tab")
 MODE_FILE = os.path.join(HOME_DIR, "mode")
 # The cookie jar: every cookie a browser held, as playwright spells it. It is a
 # secret as much as a key is, so it lives in this home and nowhere near a repo.
@@ -42,6 +47,11 @@ JAR_FILE = os.path.join(HOME_DIR, "cookies.json")
 
 def note(line):
     print(line, file=sys.stderr, flush=True)
+
+
+def emit(answer):
+    print(json.dumps(answer, ensure_ascii=False), flush=True)
+    return 0
 
 
 def first_line(exc):
@@ -61,45 +71,13 @@ def first_line(exc):
     return type(exc).__name__
 
 
-def out(line):
-    print(line, flush=True)
-
-
 def port():
-    """The port the browser answers on, or None."""
+    """The port start/attach recorded, or None."""
     try:
         with open(PORT_FILE, encoding="utf-8") as handle:
             return int(handle.read().strip())
     except (OSError, ValueError):
         return None
-
-
-def connect(pw):
-    """The browser, or a message that says which step failed.
-
-    # Invariant
-
-    Two doors, tried in order, whichever browser this is. A browser started with a
-    port of its own answers HTTP discovery on that port, so playwright finds the
-    targets itself. A real user profile is reached through
-    edge://inspect/#remote-debugging, and that server speaks CDP on a bare
-    websocket with no discovery endpoint beside it. Asking both in that order is
-    what lets one code path drive either, without asking which it is.
-    """
-    number = port()
-    if number is None:
-        raise SystemExit("no browser recorded; run 'browse start' or 'browse attach' first")
-    failure = None
-    for endpoint in ("http://127.0.0.1:%d" % number,
-                     "ws://127.0.0.1:%d/devtools/browser" % number):
-        try:
-            return pw.chromium.connect_over_cdp(endpoint)
-        except Exception as exc:
-            failure = exc
-    hint = ('; tick "Allow remote debugging for this browser instance" at '
-            "edge://inspect/#remote-debugging and answer Allow on the prompt") if mode() == "attached" else (
-            "; run 'browse start'")
-    raise SystemExit("cannot reach the browser on port %d (%s)%s" % (number, first_line(failure), hint))
 
 
 def mode():
@@ -111,72 +89,82 @@ def mode():
         return "own"
 
 
-def current_page(browser):
-    """The tab to act on.
+def connect(pw, number=None):
+    """The browser, or a message that says which step failed.
 
     # Invariant
 
-    Over CDP every tab reports `hasFocus()` true and `visibilityState` visible,
-    so neither says which tab the human is looking at. The tab is therefore
-    chosen by name and remembered: the one the caller selected, else the one
-    this skill last acted on, else the newest tab.
+    Two doors, tried in order, whichever browser this is. A browser started with a
+    port of its own answers HTTP discovery on that port, so playwright finds the
+    targets itself. A real user profile is reached through
+    edge://inspect/#remote-debugging, and that server speaks CDP on a bare
+    websocket with no discovery endpoint beside it. Asking both in that order is
+    what lets one code path drive either, without asking which it is.
     """
-    pages = [page for context in browser.contexts for page in context.pages]
-    if not pages:
-        raise SystemExit("the browser has no tab open")
-    chosen = pick(pages)
-    return chosen
+    number = number or port()
+    if number is None:
+        raise SystemExit("no browser recorded; run 'start' or 'attach' first")
+    failure = None
+    for endpoint in ("http://127.0.0.1:%d" % number,
+                     "ws://127.0.0.1:%d/devtools/browser" % number):
+        try:
+            return pw.chromium.connect_over_cdp(endpoint)
+        except Exception as exc:
+            failure = exc
+    hint = ('; tick "Allow remote debugging for this browser instance" at '
+            "edge://inspect/#remote-debugging and answer Allow on the prompt") if mode() == "attached" else (
+            "; run 'start'")
+    raise SystemExit("cannot reach the browser on port %d (%s)%s" % (number, first_line(failure), hint))
 
 
-def pick(pages):
-    """The tab this skill means: the remembered one, else the newest."""
-    wanted = read_choice()
-    if wanted:
-        for page in pages:
-            if wanted in page.url:
+def all_pages(browser):
+    return [page for context in browser.contexts for page in context.pages]
+
+
+def target_of(page):
+    """The page's CDP target id: the handle a Tab holds across calls."""
+    session = page.context.new_cdp_session(page)
+    try:
+        return session.send("Target.getTargetInfo")["targetInfo"]["targetId"]
+    finally:
+        session.detach()
+
+
+def locate(browser, target):
+    """The page `target` names, or the newest tab when nothing is named.
+
+    # Invariant
+
+    A target id belongs to a tab of one browser process. When no page carries it
+    the tab is gone -- closed, or the browser restarted -- and that is said as
+    itself rather than acting on some other tab.
+    """
+    pages = all_pages(browser)
+    if target is None:
+        if not pages:
+            raise SystemExit("the browser has no tab open")
+        return pages[-1]
+    for page in pages:
+        try:
+            if target_of(page) == target:
                 return page
-    return pages[-1]
+        except Exception:
+            continue
+    raise SystemExit("the tab is gone: closed, or the browser restarted; open a new one")
 
 
-def read_choice():
-    try:
-        with open(CHOICE_FILE, encoding="utf-8") as handle:
-            return handle.read().strip()
-    except OSError:
-        return ""
-
-
-def remember(page):
-    """Which tab the next call means."""
-    try:
-        os.makedirs(HOME_DIR, exist_ok=True)
-        with open(CHOICE_FILE, "w", encoding="utf-8") as handle:
-            handle.write(page.url)
-    except OSError:
-        pass
-
-
-def selector_of(browser):
-    """The tab to act on, brought to front.
-
-    # Invariant
-
-    A screenshot of a tab that is not in front times out: the browser does not
-    paint a background tab. So the tab is brought to front before anything is
-    read from it.
-    """
-    page = current_page(browser)
-    try:
-        page.bring_to_front()
-    except Exception:
-        pass
-    return page
+def describe(page, target=None):
+    return {"target": target or target_of(page), "url": page.url, "title": page.title()}
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="browse.py", description="drive this machine's browser")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--target")
     sub = parser.add_subparsers(dest="cmd")
     p = sub.add_parser("open", help="open a url in a new tab")
+    p.add_argument("url")
+    p = sub.add_parser("goto", help="navigate the tab to a url")
     p.add_argument("url")
     p = sub.add_parser("text", help="the visible text of the tab")
     p = sub.add_parser("html", help="the raw html, to a file")
@@ -198,8 +186,6 @@ def main(argv):
     p = sub.add_parser("seed", help="put a jar file's cookies into this browser")
     p.add_argument("--from", dest="source", help="the jar (default: this skill's home)")
     p = sub.add_parser("tabs", help="what is open")
-    p = sub.add_parser("use", help="which tab the next action means")
-    p.add_argument("url", help="a substring of the tab's url")
     p = sub.add_parser("find", help="the links on the page, with their text")
     p.add_argument("text", nargs="?")
 
@@ -211,78 +197,21 @@ def main(argv):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
-        browser = connect(pw)
+        browser = connect(pw, args.port)
         try:
             if args.cmd == "open":
                 page = browser.contexts[0].new_page()
                 page.goto(args.url, wait_until="domcontentloaded", timeout=60000)
-                remember(page)
-                out("url: %s" % page.url)
-                out("title: %s" % page.title())
-                return 0
+                return emit(describe(page))
 
-            if args.cmd == "use":
-                pages = [page for context in browser.contexts for page in context.pages]
-                for page in pages:
-                    if args.url in page.url:
-                        remember(page)
-                        out("using %s" % page.url)
-                        return 0
-                raise SystemExit("no tab whose url contains %r" % args.url)
-
-            page = selector_of(browser)
-
-            if args.cmd == "text":
-                out(page.evaluate("document.body ? document.body.innerText : ''"))
-                return 0
-
-            if args.cmd == "html":
-                path = args.out or os.path.join(tempfile.gettempdir(), "browse-%d.html" % os.getpid())
-                with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(page.content())
-                out("wrote %s" % path)
-                return 0
-
-            if args.cmd == "click":
-                try:
-                    page.click(args.selector, timeout=15000)
-                except Exception as exc:
-                    raise SystemExit("cannot click %s: %s" % (args.selector, first_line(exc)))
-                out("clicked %s" % args.selector)
-                return 0
-
-            if args.cmd == "type":
-                try:
-                    page.fill(args.selector, args.text, timeout=15000)
-                except Exception as exc:
-                    raise SystemExit("cannot type into %s: %s" % (args.selector, first_line(exc)))
-                out("typed into %s" % args.selector)
-                return 0
-
-            if args.cmd == "press":
-                page.keyboard.press(args.key)
-                out("pressed %s" % args.key)
-                return 0
-
-            if args.cmd == "shot":
-                image_path = os.path.join(tempfile.gettempdir(), "browse-%d.png" % os.getpid())
-                page.screenshot(path=image_path, scale="css" if args.scale == 1.0 else "device")
-                if any(c.isspace() for c in image_path):
-                    note("!! %r contains a space; the @ reference cannot be parsed" % image_path)
-                if ")" in image_path:
-                    note("!! %r contains ')'; it closes the @image(...) reference early" % image_path)
-                # The meta spelling the server parses; `@image: <path>` is prose to it.
-                out("@image(%s)" % image_path)
-                return 0
+            if args.cmd == "tabs":
+                return emit({"tabs": [describe(page) for page in all_pages(browser)]})
 
             if args.cmd == "cookies":
                 found = browser.contexts[0].cookies()
                 if args.domain:
                     found = [c for c in found if args.domain in c["domain"]]
-                for cookie in found:
-                    out("%s %s = %s" % (cookie["domain"], cookie["name"], cookie.get("value", "")))
-                out("%d cookie(s)" % len(found))
-                return 0
+                return emit({"cookies": found})
 
             if args.cmd == "sniff":
                 # Reading, never clearing: the jar is a copy, and the browser it
@@ -299,8 +228,7 @@ def main(argv):
                 except OSError:
                     pass
                 note("the jar holds live sessions: keep it off any repository")
-                out("%d cookie(s) -> %s" % (len(jar), path))
-                return 0
+                return emit({"path": path, "count": len(jar)})
 
             if args.cmd == "seed":
                 path = args.source or JAR_FILE
@@ -314,25 +242,60 @@ def main(argv):
                     raise SystemExit("%s is not a jar: expected the list 'browse sniff' writes" % path)
                 for context in browser.contexts:
                     context.add_cookies(jar)
-                out("%d cookie(s) from %s" % (len(jar), path))
-                return 0
+                return emit({"count": len(jar), "path": path})
 
-            if args.cmd == "tabs":
-                for context in browser.contexts:
-                    for page in context.pages:
-                        out("%s  %s" % (page.title(), page.url))
-                return 0
+            page = locate(browser, args.target)
+            target = args.target or target_of(page)
+            try:
+                page.bring_to_front()
+            except Exception:
+                pass
+
+            if args.cmd == "goto":
+                page.goto(args.url, wait_until="domcontentloaded", timeout=60000)
+                return emit(describe(page, target))
+
+            if args.cmd == "text":
+                text = page.evaluate("document.body ? document.body.innerText : ''")
+                return emit({**describe(page, target), "text": text})
+
+            if args.cmd == "html":
+                path = args.out or os.path.join(tempfile.gettempdir(), "browse-%d.html" % os.getpid())
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(page.content())
+                return emit({**describe(page, target), "path": path})
+
+            if args.cmd == "click":
+                try:
+                    page.click(args.selector, timeout=15000)
+                except Exception as exc:
+                    raise SystemExit("cannot click %s: %s" % (args.selector, first_line(exc)))
+                return emit(describe(page, target))
+
+            if args.cmd == "type":
+                try:
+                    page.fill(args.selector, args.text, timeout=15000)
+                except Exception as exc:
+                    raise SystemExit("cannot type into %s: %s" % (args.selector, first_line(exc)))
+                return emit(describe(page, target))
+
+            if args.cmd == "press":
+                page.keyboard.press(args.key)
+                return emit(describe(page, target))
+
+            if args.cmd == "shot":
+                image_path = os.path.join(tempfile.gettempdir(), "browse-%d.png" % os.getpid())
+                page.screenshot(path=image_path, scale="css" if args.scale == 1.0 else "device")
+                return emit({**describe(page, target), "image": image_path})
 
             if args.cmd == "find":
                 links = page.evaluate(
                     "Array.from(document.querySelectorAll('a')).map(a => "
                     "({text: (a.innerText||'').trim().slice(0,120), href: a.href})).filter(a => a.text)"
                 )
-                for link in links:
-                    if not args.text or args.text.lower() in link["text"].lower():
-                        out("%s  ->  %s" % (link["text"], link["href"]))
-                out("%d link(s)" % len(links))
-                return 0
+                if args.text:
+                    links = [link for link in links if args.text.lower() in link["text"].lower()]
+                return emit({**describe(page, target), "links": links})
         finally:
             # The browser belongs to whoever started it: closing the connection
             # must not close the browser.

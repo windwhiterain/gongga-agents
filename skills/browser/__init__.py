@@ -1,81 +1,146 @@
-"""Drive a browser: open a page, read it, act on it, and hold its cookies.
+"""Drive a resident browser through stateful Python objects.
 
-Six functions are the browser's own life, five are what a caller reads, eight are
-what a caller does:
+    import browser
 
-    start()  attach(port=None)  close(profile=None)  stop()  status()  doctor()
-    open_url(url)  text()  html(out_path=None)  find(text=None)  tabs()
-    click(selector)  type_text(selector, text)  press(key)
-    shot(scale=1.0)  cookies(domain=None)  sniff(domain=None, out_path=None)
-    seed(source=None)  use(url)
+    b = browser.start()             # our own Edge; browser.attach() for the user's
+    t = b.open("https://example.com")
+    t.text()                        # the page's visible text, a str
+    t.find("价格")                   # links: [{"text", "href"}, ...]
+    t.click("a#next")               # click; t.url and t.title follow the tab
+    t.shot()                        # a screenshot path
+    b.tabs()                        # every open tab, each a Tab
+    b.tab("login.live.com")         # the first tab whose url contains the text
+    b.cookies("example.com")        # what the browser holds
+    b.stop()
 
-The implementation is the `browse.py` driver beside this file, which needs
-playwright; the entry that came before ran it as `uv run browse.py` so the
-dependency was resolved on demand, and this package keeps that contract rather
-than importing a library the harness's interpreter does not have. Life is the
-`lifecycle.sh` beside it: it starts, attaches to, and stops the browser, and
-records which port is whose. Both are started as programs -- never through a
-shell -- because one needs its own interpreter and the other is a script.
+A Browser is a CDP port and whose process it is; a Tab is one tab's CDP target
+id. The objects hold the handles, so two tabs live side by side with no hidden
+"current tab". The lifecycle verbs (start, attach, close, stop, status, doctor)
+stay plain functions beside them.
+
+A command call carries JSON, so a function that answers with an object is
+refused there and named as something to use in PTC (`run_code`), where the
+answer stays the object itself.
 """
 
+import json
 import os
 import shutil
+import socket
 import subprocess
 
 #: Where the driver and the lifecycle script sit: this package's own directory.
 HERE = os.path.dirname(os.path.abspath(__file__))
+HOME_DIR = os.environ.get("BROWSER_HOME", os.path.join(os.path.expanduser("~"), ".agents", "browser"))
+PORT_FILE = os.path.join(HOME_DIR, "port")
+MODE_FILE = os.path.join(HOME_DIR, "mode")
+
+
+class Refused(RuntimeError):
+    """The browser or its driver refused, said in one line."""
 
 
 def _uv(script, arguments):
-    """Run `browse.py` under uv, which resolves its playwright pin on demand."""
+    """Run browse.py under uv, captured, and answer its JSON line.
+
+    # Invariant
+
+    The child's stdout is captured, never inherited: inside the PTC kernel fd 1
+    is the protocol stream, and a driver's output leaking there would corrupt
+    the frame. Only the last JSON line is the answer; a refusal is its stderr.
+    """
     uv = shutil.which("uv")
     if uv is None:
-        raise RuntimeError("no uv on PATH; install it from https://docs.astral.sh/uv/")
-    return subprocess.run([uv, "run", "--quiet", os.path.join(HERE, script)] + list(arguments)).returncode
+        raise Refused("no uv on PATH; install it from https://docs.astral.sh/uv/")
+    done = subprocess.run(
+        [uv, "run", "--quiet", os.path.join(HERE, script), *arguments],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if done.returncode != 0:
+        raise Refused(
+            done.stderr.strip() or done.stdout.strip() or f"{script} exited {done.returncode}"
+        )
+    lines = [line for line in done.stdout.splitlines() if line.strip()]
+    try:
+        return json.loads(lines[-1])
+    except (IndexError, ValueError):
+        raise Refused(f"{script} printed no JSON: {done.stdout[:200]!r}") from None
 
 
 def _lifecycle(verb, *rest):
-    """Run a lifecycle verb of `lifecycle.sh`: start, attach, close, stop, status, doctor."""
+    """Run one lifecycle verb: its text is the answer, a failure raises it."""
     bash = shutil.which("bash")
     if bash is None:
-        raise RuntimeError("no bash on PATH; the lifecycle script needs it")
-    return subprocess.run([bash, os.path.join(HERE, "lifecycle.sh"), verb, *rest]).returncode
+        raise Refused("no bash on PATH; the lifecycle script needs it")
+    done = subprocess.run(
+        [
+            bash,
+            os.path.join(HERE, "lifecycle.sh"),
+            verb,
+            *(str(word) for word in rest if word is not None),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    text = "\n".join(part.strip() for part in (done.stdout, done.stderr) if part.strip())
+    if done.returncode != 0:
+        raise Refused(text or f"lifecycle {verb} exited {done.returncode}")
+    return text
+
+
+def _recorded():
+    """The (port, mode) start/attach recorded, or None."""
+    try:
+        with open(PORT_FILE, encoding="utf-8") as handle:
+            port = int(handle.read().strip())
+    except (OSError, ValueError):
+        return None
+    try:
+        with open(MODE_FILE, encoding="utf-8") as handle:
+            mode = handle.read().strip() or "own"
+    except OSError:
+        mode = "own"
+    return port, mode
+
+
+def _listening(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), 1):
+            return True
+    except OSError:
+        return False
 
 
 def start():
-    """Start a browser of this skill's own and record its port.
-
-    One long-lived instance with its own profile stays the only one on that
-    profile: a second --remote-debugging-port against a profile already open does
-    not listen at all, so the instance is started with the port from the first
-    moment. Headless unless BROWSER_HEADED=1.
-    """
-    return _lifecycle("start")
+    """Start the browser this skill owns (or find one already up) and answer it."""
+    _lifecycle("start")
+    recorded = _recorded()
+    if recorded is None:
+        raise Refused("start answered and no port was recorded")
+    return Browser(*recorded)
 
 
 def attach(port=None):
-    """Drive the browser the user is already running, with its consent.
-
-    The door is the browser's own switch at edge://inspect/#remote-debugging:
-    since Chromium 136 the port flag is ignored on a real profile. Nothing here
-    starts, copies or stops that browser.
-    """
-    return _lifecycle("attach", *([str(port)] if port else []))
-
-
-def close(profile=None):
-    """Close a browser this skill started, by profile, and forget its port."""
-    return _lifecycle("close", *([str(profile)] if profile else []))
-
-
-def stop():
-    """Stop the browser this skill started; one it merely attached to is left alone."""
-    return _lifecycle("stop")
+    """Drive the browser the user is already running, with its consent."""
+    _lifecycle("attach", port)
+    recorded = _recorded()
+    if recorded is None:
+        raise Refused("attach answered and no port was recorded")
+    return Browser(*recorded)
 
 
 def status():
-    """Whether a browser is up, on which port, and whether it is ours or the user's."""
-    return _lifecycle("status")
+    """Whether a browser is up, on which port, and whether it is ours."""
+    recorded = _recorded()
+    if recorded is None:
+        return {"up": False, "port": None, "mode": None}
+    port, mode = recorded
+    return {"up": _listening(port), "port": port, "mode": mode}
 
 
 def doctor():
@@ -83,75 +148,120 @@ def doctor():
     return _lifecycle("doctor")
 
 
-def open_url(url):
-    """Open a url in a new tab and print its url and title."""
-    return _uv("browse.py", ["open", url])
+def stop():
+    """Stop the browser this skill started; one it merely attached to is left alone."""
+    return _lifecycle("stop")
 
 
-def text():
-    """The visible text of the tab the next action means."""
-    return _uv("browse.py", ["text"])
+def close(profile=None):
+    """Close a browser this skill did not start, the way a person does."""
+    return _lifecycle("close", profile)
 
 
-def html(out_path=None):
-    """The raw html of that tab, written to a file and its path printed."""
-    return _uv("browse.py", ["html"] + (["--out", out_path] if out_path else []))
+class Browser:
+    """A browser, by the CDP port it answers on and whose process it is."""
+
+    def __init__(self, port, mode="own"):
+        self.port = port
+        self.mode = mode
+
+    def __repr__(self):
+        return f"Browser(port={self.port}, mode={self.mode!r})"
+
+    def _call(self, *words):
+        return _uv("browse.py", ["--port", str(self.port), *words])
+
+    def open(self, url):
+        """Open a url in a new tab and answer that Tab."""
+        return Tab(self, self._call("open", url))
+
+    def tabs(self):
+        """Every open tab, each a Tab."""
+        return [Tab(self, row) for row in self._call("tabs")["tabs"]]
+
+    def tab(self, url):
+        """The first tab whose url contains `url`."""
+        for tab in self.tabs():
+            if url in tab.url:
+                return tab
+        raise Refused(f"no tab whose url contains {url!r}")
+
+    def cookies(self, domain=None):
+        """The cookies this browser holds, all of them or only `domain`'s."""
+        return self._call("cookies", *([domain] if domain else []))["cookies"]
+
+    def sniff(self, domain=None, out_path=None):
+        """Copy this browser's cookies to a jar file; reading only, nothing is cleared."""
+        words = (
+            ["sniff"]
+            + (["--domain", domain] if domain else [])
+            + (["--out", out_path] if out_path else [])
+        )
+        return self._call(*words)["path"]
+
+    def seed(self, source=None):
+        """Put a jar file's cookies into this browser; the answer is how many."""
+        return self._call("seed", *(["--from", source] if source else []))["count"]
+
+    def stop(self):
+        """Stop the browser this skill started; one attached is left alone."""
+        return stop()
+
+    def close(self, profile=None):
+        """Close a browser this skill did not start, the way a person does."""
+        return close(profile)
 
 
-def find(text=None):
-    """The links on the page with their text, optionally only those containing `text`."""
-    return _uv("browse.py", ["find"] + ([text] if text else []))
+class Tab:
+    """One browser tab, by its CDP target id; `url` and `title` are as of the last call."""
 
+    def __init__(self, browser, answer):
+        self._browser = browser
+        self._target = answer["target"]
+        self.url = answer.get("url", "")
+        self.title = answer.get("title", "")
 
-def tabs():
-    """Every open tab: its title and url."""
-    return _uv("browse.py", ["tabs"])
+    def __repr__(self):
+        return f"Tab(url={self.url!r}, title={self.title!r})"
 
+    def _call(self, *words):
+        answer = self._browser._call("--target", self._target, *words)
+        self.url = answer.get("url", self.url)
+        self.title = answer.get("title", self.title)
+        return answer
 
-def use(url):
-    """Make the tab whose url contains `url` the one the next action means."""
-    return _uv("browse.py", ["use", url])
+    def goto(self, url):
+        """Navigate this tab to a url; the tab stays the same object."""
+        self._call("goto", url)
+        return self
 
+    def text(self):
+        """The visible text of the tab."""
+        return self._call("text")["text"]
 
-def click(selector):
-    """Click the first match of a css selector."""
-    return _uv("browse.py", ["click", selector])
+    def html(self, out_path=None):
+        """The raw html of the tab, written to a file; the answer is the path."""
+        return self._call("html", *(["--out", out_path] if out_path else []))["path"]
 
+    def find(self, text=None):
+        """The links on the page: [{"text", "href"}, ...], only those containing `text` when given."""
+        return self._call("find", *([text] if text else []))["links"]
 
-def type_text(selector, text):
-    """Fill the first match of a css selector with `text`."""
-    return _uv("browse.py", ["type", selector, text])
+    def click(self, selector):
+        """Click the first match of a css selector; the tab follows the navigation."""
+        self._call("click", selector)
+        return self
 
+    def type(self, selector, text):
+        """Fill the first match of a css selector with `text`."""
+        self._call("type", selector, text)
+        return self
 
-def press(key):
-    """Press one key: `enter`, `ctrl+l`, ..."""
-    return _uv("browse.py", ["press", key])
+    def press(self, key):
+        """Press one key: `Enter`, `Control+L`, ..."""
+        self._call("press", key)
+        return self
 
-
-def shot(scale: float = 1.0):
-    """A screenshot of the tab, printed as `@image(<path>)`."""
-    return _uv("browse.py", ["shot", "--scale", str(scale)])
-
-
-def cookies(domain=None):
-    """The cookies this browser holds, all of them or only `domain`'s."""
-    return _uv("browse.py", ["cookies"] + ([domain] if domain else []))
-
-
-def sniff(domain=None, out_path=None):
-    """Copy the browser's cookies to a jar file; reading only, nothing is cleared.
-
-    The jar holds live sessions: it is as secret as a key, and its default home is
-    the skill's own, not a repository.
-    """
-    return _uv(
-        "browse.py",
-        ["sniff"]
-        + (["--domain", domain] if domain else [])
-        + (["--out", out_path] if out_path else []),
-    )
-
-
-def seed(source=None):
-    """Put a jar file's cookies into this browser."""
-    return _uv("browse.py", ["seed"] + (["--from", source] if source else []))
+    def shot(self, scale=1.0):
+        """A screenshot of the tab; the answer is the image path."""
+        return self._call("shot", "--scale", str(scale))["image"]
