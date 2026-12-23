@@ -25,6 +25,15 @@ if HERE not in sys.path:
 import trigger  # noqa: E402
 import signin  # noqa: E402
 
+#: The per-platform prose report is the text payload beside the structured fields.
+RESULT_UNESCAPE = {
+    "status": "/output/report",
+    "claim": "/output/report",
+    "install_task": "/output/report",
+    "ls_task": "/output/report",
+    "remove_task": "/output/report",
+}
+
 RUNNER = os.path.join(HERE, "run.py")
 DEFAULT_START = "09:00"
 DEFAULT_RANDOM_MINUTES = 45

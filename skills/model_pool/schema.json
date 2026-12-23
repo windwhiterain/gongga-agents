@@ -1,0 +1,142 @@
+{
+  "functions": {
+    "pick": {
+      "type": "object",
+      "properties": {
+        "tier": {},
+        "provider": {},
+        "weights": {},
+        "seed": {
+          "type": "integer"
+        },
+        "refresh": {
+          "type": "number"
+        },
+        "timeout": {
+          "type": "number"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "probe_entitlement": {
+          "type": "boolean"
+        },
+        "as_json": {
+          "type": "boolean"
+        },
+        "explain": {
+          "type": "boolean"
+        },
+        "quiet": {
+          "type": "boolean"
+        },
+        "config": {},
+        "preference": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "pick_config": {
+      "type": "object",
+      "properties": {
+        "tier": {},
+        "provider": {},
+        "weights": {},
+        "seed": {
+          "type": "integer"
+        },
+        "refresh": {
+          "type": "number"
+        },
+        "timeout": {
+          "type": "number"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "probe_entitlement": {
+          "type": "boolean"
+        },
+        "thinking": {},
+        "ctx_limit": {},
+        "cache_tier": {},
+        "config": {},
+        "preference": {}
+      },
+      "required": [
+        "tier"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "as_json": {
+          "type": "boolean"
+        },
+        "tier": {},
+        "provider": {},
+        "weights": {},
+        "cached": {
+          "type": "boolean"
+        },
+        "probe_entitlement": {
+          "type": "boolean"
+        },
+        "config": {},
+        "preference": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "probe": {
+      "type": "object",
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "tier": {},
+        "provider": {},
+        "timeout": {
+          "type": "number"
+        },
+        "config": {},
+        "preference": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "tiers": {
+      "type": "object",
+      "properties": {
+        "tier": {},
+        "provider": {},
+        "weights": {},
+        "config": {},
+        "preference": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "mark": {
+      "type": "object",
+      "properties": {
+        "target": {},
+        "minutes": {
+          "type": "number"
+        },
+        "reason": {},
+        "clear": {
+          "type": "boolean"
+        },
+        "config": {}
+      },
+      "required": [
+        "target"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

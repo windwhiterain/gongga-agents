@@ -1,0 +1,204 @@
+{
+  "functions": {
+    "topics": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "due": {
+      "type": "object",
+      "properties": {
+        "topic": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "find": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "limit": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "refresh": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "limit": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "prune": {
+      "type": "object",
+      "properties": {
+        "topic": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "read": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "arxiv_id": {}
+      },
+      "required": [
+        "topic",
+        "arxiv_id"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "expand": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "arxiv_id": {}
+      },
+      "required": [
+        "topic",
+        "arxiv_id"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "resolve": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "limit": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "pending": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "limit": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "skip": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "arxiv_id": {},
+        "why": {}
+      },
+      "required": [
+        "topic",
+        "arxiv_id",
+        "why"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "move": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "arxiv_id": {},
+        "to": {},
+        "why": {}
+      },
+      "required": [
+        "topic",
+        "arxiv_id",
+        "to",
+        "why"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "round": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "papers": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "daily": {
+      "type": "object",
+      "properties": {
+        "papers": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "digest": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "arxiv_id": {},
+        "problem": {},
+        "method": {},
+        "claims": {},
+        "relation": {},
+        "open_questions": {},
+        "venue": {},
+        "year": {}
+      },
+      "required": [
+        "topic",
+        "arxiv_id",
+        "problem",
+        "method",
+        "claims"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "survey": {
+      "type": "object",
+      "properties": {
+        "topic": {},
+        "limit": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "topic": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

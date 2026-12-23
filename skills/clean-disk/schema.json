@@ -1,7 +1,7 @@
 {
   "functions": {
     "clean": {
-      "async": true,
+      "type": "object",
       "properties": {
         "dry_run": {
           "type": "boolean"
@@ -14,21 +14,25 @@
           "type": "boolean"
         }
       },
-      "type": "object"
+      "async": true,
+      "harness_control": true,
+      "unescape": "/output"
     },
     "find_forgotten": {
+      "type": "object",
       "properties": {
         "min_mb": {
           "type": "integer"
         },
-        "stale_days": {
+        "top": {
           "type": "integer"
         },
-        "top": {
+        "stale_days": {
           "type": "integer"
         }
       },
-      "type": "object"
+      "harness_control": true,
+      "unescape": "/output"
     }
   }
 }

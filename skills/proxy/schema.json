@@ -1,0 +1,303 @@
+{
+  "functions": {
+    "up": {
+      "type": "object",
+      "properties": {
+        "key": {},
+        "replace": {
+          "type": "boolean"
+        },
+        "mixed_port": {
+          "type": "integer"
+        },
+        "controller_port": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "down": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "start": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "stop": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "serve": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "rules": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "doctor": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "env": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "add": {
+      "type": "object",
+      "properties": {
+        "value": {},
+        "via": {},
+        "rule_type": {}
+      },
+      "required": [
+        "value",
+        "via"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "rm": {
+      "type": "object",
+      "properties": {
+        "value": {}
+      },
+      "required": [
+        "value"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "host": {}
+      },
+      "required": [
+        "host"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "upstream": {
+      "type": "object",
+      "properties": {
+        "action": {},
+        "name": {},
+        "address": {},
+        "kind": {},
+        "auth": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_install": {
+      "type": "object",
+      "properties": {
+        "version": {},
+        "source": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_subscribe": {
+      "type": "object",
+      "properties": {
+        "url": {},
+        "source": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_render": {
+      "type": "object",
+      "properties": {
+        "mixed_port": {
+          "type": "integer"
+        },
+        "controller_port": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_start": {
+      "type": "object",
+      "properties": {
+        "mixed_port": {
+          "type": "integer"
+        },
+        "controller_port": {
+          "type": "integer"
+        },
+        "core": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_stop": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_state": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "core_status": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "groups": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "nodes": {
+      "type": "object",
+      "properties": {
+        "group": {}
+      },
+      "required": [
+        "group"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "use_node": {
+      "type": "object",
+      "properties": {
+        "group": {},
+        "node": {}
+      },
+      "required": [
+        "group",
+        "node"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "bench": {
+      "type": "object",
+      "properties": {
+        "group": {},
+        "throughput": {
+          "type": "boolean"
+        },
+        "seconds": {
+          "type": "integer"
+        },
+        "url": {},
+        "concurrency": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "mode": {
+      "type": "object",
+      "properties": {
+        "which": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "reload": {
+      "type": "object",
+      "properties": {
+        "path": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "connect": {
+      "type": "object",
+      "properties": {
+        "controller": {},
+        "secret": {},
+        "save": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "controller"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "triage": {
+      "type": "object",
+      "properties": {
+        "host": {},
+        "group": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "watchdog": {
+      "type": "object",
+      "properties": {
+        "groups": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "refresh_nodes": {
+      "type": "object",
+      "properties": {
+        "apply": {
+          "type": "boolean"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "global_to": {
+      "type": "object",
+      "properties": {
+        "country": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "back_to_rules": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

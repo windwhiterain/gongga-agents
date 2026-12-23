@@ -1,0 +1,63 @@
+{
+  "functions": {
+    "search": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "content": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "fetch": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "local_fetch": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "headers": {}
+      },
+      "required": [
+        "url"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "agentic_search": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}
