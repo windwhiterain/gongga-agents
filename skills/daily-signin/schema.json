@@ -1,0 +1,55 @@
+{
+  "functions": {
+    "status": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output/report"
+    },
+    "claim": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output/report"
+    },
+    "doctor": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "install_task": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "random_minutes": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output/report"
+    },
+    "ls_task": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output/report"
+    },
+    "remove_task": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output/report"
+    }
+  }
+}

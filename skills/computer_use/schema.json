@@ -1,0 +1,101 @@
+{
+  "functions": {
+    "doctor": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "windows": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "shot": {
+      "type": "object",
+      "properties": {
+        "window": {},
+        "scale": {
+          "type": "number"
+        },
+        "out_path": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "tree": {
+      "type": "object",
+      "properties": {
+        "window": {},
+        "depth": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "click": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "double": {
+          "type": "boolean"
+        },
+        "right": {
+          "type": "boolean"
+        },
+        "window": {}
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "type_text": {
+      "type": "object",
+      "properties": {
+        "text": {},
+        "window": {}
+      },
+      "required": [
+        "text"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "key": {
+      "type": "object",
+      "properties": {
+        "combo": {},
+        "window": {}
+      },
+      "required": [
+        "combo"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "focus": {
+      "type": "object",
+      "properties": {
+        "window": {}
+      },
+      "required": [
+        "window"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

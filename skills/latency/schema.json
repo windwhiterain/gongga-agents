@@ -1,0 +1,96 @@
+{
+  "functions": {
+    "doctor": {
+      "type": "object",
+      "properties": {
+        "app": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "hops": {
+      "type": "object",
+      "properties": {
+        "dest": {},
+        "count": {
+          "type": "integer"
+        },
+        "timeout": {
+          "type": "integer"
+        },
+        "max_ttl": {
+          "type": "integer"
+        },
+        "peer": {}
+      },
+      "required": [
+        "dest"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "top": {
+      "type": "object",
+      "properties": {
+        "peer": {},
+        "seconds": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "probe": {
+      "type": "object",
+      "properties": {
+        "peer": {},
+        "target": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "integer"
+        },
+        "interval": {
+          "type": "integer"
+        },
+        "timeout": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "cap": {
+      "type": "object",
+      "properties": {
+        "action": {},
+        "rate": {},
+        "peer": {},
+        "verify": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "prio": {
+      "type": "object",
+      "properties": {
+        "action": {},
+        "app": {},
+        "peer": {}
+      },
+      "required": [
+        "action"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

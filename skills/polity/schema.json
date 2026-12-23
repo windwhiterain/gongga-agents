@@ -1,0 +1,67 @@
+{
+  "functions": {
+    "start": {
+      "type": "object",
+      "properties": {
+        "task": {},
+        "spec": {},
+        "goal": {},
+        "cwd": {},
+        "remote": {},
+        "home": {}
+      },
+      "required": [
+        "task",
+        "spec",
+        "goal"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "record": {
+      "type": "object",
+      "properties": {
+        "kind": {},
+        "task": {},
+        "body": {},
+        "actor": {},
+        "id": {},
+        "home": {}
+      },
+      "required": [
+        "kind",
+        "task",
+        "body",
+        "actor"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "dispatch": {
+      "type": "object",
+      "properties": {
+        "task": {},
+        "plan": {},
+        "home": {}
+      },
+      "required": [
+        "task",
+        "plan"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "task": {},
+        "home": {}
+      },
+      "required": [
+        "task"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

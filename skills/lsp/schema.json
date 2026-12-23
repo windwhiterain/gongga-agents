@@ -1,32 +1,15 @@
 {
   "functions": {
-    "close": {
-      "properties": {
-        "cwd": {
-          "type": "string"
-        },
-        "language": {
-          "type": "string"
-        },
-        "project": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "project",
-        "language"
-      ],
-      "type": "object"
-    },
     "create": {
+      "type": "object",
       "properties": {
-        "cwd": {
+        "project": {
           "type": "string"
         },
         "language": {
           "type": "string"
         },
-        "project": {
+        "cwd": {
           "type": "string"
         }
       },
@@ -34,7 +17,28 @@
         "project",
         "language"
       ],
-      "type": "object"
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "close": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "language"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
     }
   }
 }

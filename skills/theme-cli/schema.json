@@ -1,0 +1,47 @@
+{
+  "functions": {
+    "light": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "dark": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "toggle": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "as_json": {
+          "type": "boolean"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "schedule": {
+      "type": "object",
+      "properties": {
+        "light": {},
+        "dark": {},
+        "show": {
+          "type": "boolean"
+        },
+        "remove": {
+          "type": "boolean"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

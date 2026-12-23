@@ -1,0 +1,60 @@
+{
+  "functions": {
+    "doctor": {
+      "type": "object",
+      "properties": {
+        "paths": {},
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "eol": {
+      "type": "object",
+      "properties": {
+        "paths": {},
+        "action": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "encoding": {
+      "type": "object",
+      "properties": {
+        "paths": {},
+        "action": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "path_scan": {
+      "type": "object",
+      "properties": {
+        "paths": {},
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "env": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}

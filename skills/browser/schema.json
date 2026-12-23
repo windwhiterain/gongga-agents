@@ -1,0 +1,44 @@
+{
+  "functions": {
+    "start": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "attach": {
+      "type": "object",
+      "properties": {
+        "port": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "doctor": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "stop": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "close": {
+      "type": "object",
+      "properties": {
+        "profile": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    }
+  }
+}
