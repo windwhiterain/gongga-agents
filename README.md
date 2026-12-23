@@ -82,7 +82,7 @@ per-daemon token.
   clone 里的 `local` 分支上，`main` 是上游。上游更新是 `rebase`，不是合并。
   密钥不在这条分支上，见下面的「密钥政策」。
   这个 clone 的**检出永远是 `local`**：服务端读的是它的工作区，所以分支工作在
-  `.worktrees/` 里做。提交该往哪条分支走、worktree 怎么用，见「提交往哪去」和 [`LOCAL.md`](LOCAL.md)。
+  `.worktrees/` 里做。提交该往哪条分支走、worktree 怎么用，见「提交往哪去」。
 - **脚本查找**：`quota_query.script` 是相对该文件的路径，所以只在自己的 clone 里找。
 - 显式指定单文件（`GONGGA_PROVIDERS_CATALOG=/path/to/providers.toml`）时只用那一个。
 
