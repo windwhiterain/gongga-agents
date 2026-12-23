@@ -78,11 +78,8 @@ per-daemon token.
   断网只 warn，用本地已有副本继续，不影响 gongga 启动。
 - **不再有第二层**：以前还有一份 `~/.agents/providers.toml` 作为私有覆盖、每次读按字段合并。
   那条路删掉了 —— 两份文件无法回答"现在这个价是哪个价"，而且本机的东西没有自己的历史。
-- **本机的东西走分支**：这台机器自己的条目（内网 `base_url`、自建 provider）在
-  clone 里的 `local` 分支上，`main` 是上游。上游更新是 `rebase`，不是合并。
-  密钥不在这条分支上，见下面的「密钥政策」。
-  这个 clone 的**检出永远是 `local`**：服务端读的是它的工作区，所以分支工作在
-  `.worktrees/` 里做。提交该往哪条分支走、worktree 怎么用，见「提交往哪去」。
+- **一个分支**：这个 clone 的**检出永远是 `main`**（服务端读的是它的工作区）；上游更新是快进。
+  密钥不在仓库里，见下面的「密钥政策」。
 - **脚本查找**：`quota_query.script` 是相对该文件的路径，所以只在自己的 clone 里找。
 - 显式指定单文件（`GONGGA_PROVIDERS_CATALOG=/path/to/providers.toml`）时只用那一个。
 
@@ -147,7 +144,7 @@ model = "qwen3.8-max"
 
 ## 密钥政策
 
-**密钥不进任何 git 仓库** —— `main` 不写，`local` 也不写。服务端只从两个地方读，
+**密钥不进任何 git 仓库** —— `main` 也不写。服务端只从两个地方读，
 **keystore 优先**：
 
 1. `~/.agents/keys.toml` —— 一个 `[keys]` 表，provider id 到 key。`~/.agents` 不是仓库，
@@ -219,78 +216,35 @@ roster 里的 `key = "..."` 会被**忽略**：roster 是 git 检出，写进去
    放假调休表从 chinese-days 按年缓存到 `~/.agents/cache/`，不在仓库里。
 7. 提交前确认：`grep -nE '"(sk|ak|flm_ak|user)_' providers.toml` 无输出。
 
-## 提交往哪去：公共的进 `main`，本机的留 `local`
+## 提交往哪去：都进 `main`
 
-一条判据：**换一台机器还成立吗？** 成立就是公共的，进 `main`；不成立（内网 host、本机脚本、
-本机端口）就是本机的，只留在 `local`。
+`main` 是唯一的分支。一条判据仍成立：**换一台机器还成立吗？** 成立就是公共的，进 `main`；
+不成立（内网 host、本机脚本、本机端口）就不该提交 —— 那是这台机器自己的事，不是仓库的内容。
 
-不变量有两句，第二句讲的是**目录**，比第一句更容易踩坏：
-
-> `local = main + 本机提交`，本机提交在最上面，`main` 是它的基。
-> **主检出始终检出 `local`**；换分支、rebase、解冲突都在 `.worktrees/` 的 worktree 里做。
-
-第二句不是洁癖。服务端读的是**主检出的工作区**，不是分支名：roster 就是
+不变量：**主检出始终检出 `main`**。服务端读的是**主检出的工作区**，不是分支名：roster 就是
 `~/.agents/gongga-agents/providers.toml` 这个路径上的那个文件，机器侧 skill 是
-`~/.agents/skills/*` 指向 `gongga-agents/skills/` 的软链。所以主检出一旦切到 `main`、
-detach 到某个中间提交、或者停在 rebase 的冲突态，这台机器当场就在用上游的 roster 跑：本机条目
-（内网 `base_url`、本机 `kind = "local"` 路由）和本机的 skill 一起消失，**而且没有任何报错**，只是下几次请求
-少几个模型。更糟的是整点同步也停了：服务端只在 `local` 是检出分支时才把它 rebase
-（`crates/server/src/agents.rs` 的 `rebase_local`），检出在别处就整段跳过 —— 你以为它在跟进上游，
-其实它一动不动。
+`~/.agents/skills/*` 指向 `gongga-agents/skills/` 的软链。所以主检出一旦切到别的分支、
+detach 到某个中间提交、或者停在 rebase 的冲突态，这台机器当场就在用别的内容跑，而且没有任何报错。
 
-提交信息跟着分支走：公共提交用区域前缀（`providers:` / `model_pool:` / `README:`），本机提交
-一律 `local:` 开头。`git log --oneline main..local` 扫一眼就该看出哪几条不该出现在上游。
-
-### worktree：建一次，之后都在里面干活
+### 改、提交、推
 
 ```bash
 cd ~/.agents/gongga-agents
-git worktree add .worktrees/work -B pub origin/main
-cd .worktrees/work
-```
-
-`.worktrees/` 在 `.gitignore` 里 —— 它是工作区，不是仓库内容。worktree 里**不要**检出 `local`
-（它已经在主检出上，git 也不允许），**也不要**检出 `main`：用 `pub` 这种一次性分支，`main`
-才留得下"只快进"这条规矩，服务端每小时那次快进也不会撞上"branch is checked out"。
-
-主检出里只剩两个会动文件的操作：一条 `git rebase main`（本机提交重新落到新 `main` 上），
-和第三节末尾那条一次性的 `git reset --hard`。两者都还在 `local` 上，都不经过冲突态。
-
-### 一、公共改动：在 worktree 的 `pub` 上提交，当天推走
-
-```bash
-cd ~/.agents/gongga-agents/.worktrees/work
-git fetch origin && git checkout -B pub origin/main   # 每次开工先对齐上游
-# 改、测、按「怎么贡献」自查
+git fetch origin && git pull --ff-only     # 先对齐上游（只快进）
+# 改
 git commit -am "providers: ..."
-git push origin pub:main                        # 推的是内容，不是 `pub` 这个名字
-
-cd ~/.agents/gongga-agents                      # 回到主检出，它还该在 local 上
-git fetch -q . refs/heads/pub:refs/heads/main   # 非快进会被这里拒绝，`main` 于是只快进
-git rebase main                                 # 本机提交跟着挪到新 main 上
+git push origin main
 ```
 
-最后一行不要省：`local` 是服务端读的那个检出，落在后面就是这台机器在旧基上跑。它也是唯一
-可能在主检出里撞上冲突的操作 —— 一旦撞了，立刻 `git rebase --abort`（工作区立刻回到干净的
-`local`），然后按第三节在 worktree 里把结果算好，再用一条 `reset --hard` 落下来。
+公共提交用区域前缀（`providers:` / `model_pool:` / `README:`）。`git push` 被拒
+（`non-fast-forward`）只有一个原因：你开工之后上游又动了 —— `git fetch origin && git rebase origin/main`
+再推一次。
 
-`main` 上不要留没推的提交。服务端的快进是 `--ff-only`：上游再动一次，你那条只在本地、还没推的
-`main` 就再也快进不了（服务端只记一条 warn），`local` 于是被 rebase 到一个既旧、又和上游分叉的
-基上。**不要合并 `main` 和 `origin/main`** —— `main` 只快进，合并会让"我的提交在哪条分支上"
-重新变成一个要查的问题。
+服务端启动时和每次 `update_agents`：`fetch origin` → 快进 `main`。`main` 只快进，**不要合并**
+`main` 和 `origin/main`；也不要 `push --force` / `--all` / `--mirror`。
 
-两句提醒都在这三行上：
+### 主检出里改了还没提交？一条命令
 
-- `git push origin pub:main` 被拒（`non-fast-forward`）只有一个原因：你开工之后上游又动了。
-  在 worktree 里 `git fetch origin && git rebase origin/main`，再推一次；`pub` 是你在
-  worktree 里的分支，重来不碰主检出。
-- `git fetch . refs/heads/pub:refs/heads/main` 被拒，说明本地 `main` 上有一条别人的克隆里
-  没有的提交 —— 那是这套流程不允许的状态（`main` 只快进）。先 `git log --oneline origin/main..main`
-  看清它是什么，搬到 `pub` 上重新走一遍，别用 `--force`。
-
-### 一·补：主检出里改了还没提交？一条命令
-
-在 `local` 的工作区里改完（这是最常见的样子 —— 你在编辑器里打开的就是它），
 把「哪些算公共的」交给 `--path`，剩下的原样留在工作区：
 
 ```bash
@@ -302,129 +256,22 @@ bash scripts/publish.sh -m "providers: glm" --path providers.toml   # 只发这�
 （一律用 `bash` 起头：有的 clone 不记录执行位（`core.fileMode=false`，Windows 上的 git
 默认如此），文件在仓库里存成 `100644`，`./scripts/publish.sh` 在那种 clone 上会被拒绝执行。）
 
-脚本认出两种 checkout，按它看到的做事：
+脚本在当前分支（`main`）上提交 `--path` 指名的路径、推给 `origin`。它留在身后的只有
+`.git/publish/` 里的几份 diff（最近 10 份，`KEEP_PATCHES` 可改），那个目录在 `.git` 里，
+任何提交都碰不到它，工作区里不会多出文件。`.gitignore` 也把脚本跑起来会掉在工作区里的东西
+挡住了（`__pycache__/`、`.ruff_cache/`、`*.orig`、`*.rej`），所以 `git status` 里看到的只有
+你自己的改动。
 
-| 形状 | 判据 | 它做什么 |
-| --- | --- | --- |
-| 普通 clone | 没有叫 `local` 的分支 | 就在当前分支上提交这几个路径、推给 `origin`。没有 worktree、没有 rebase |
-| 本机（本文上面的流程） | 有 `local` 分支 | 在 `.worktrees/work` 里对 `origin/main` 提交、推送、快进 `main`、把 `local` rebase 上去 |
-
-**第一次在别人的 clone 上跑不会缺东西**：没有 `.worktrees/work` 就自己建一个（不切换主检出），
-只依赖 bash 3.2 和 git —— macOS 自带的 bash 也能跑，不需要装别的东西。
-它留在身后的只有 `.git/publish/` 里的几份 diff（最近 10 份，`KEEP_PATCHES` 可改），
-那个目录在 `.git` 里，任何提交都碰不到它，工作区里不会多出文件。
-`.gitignore` 也把脚本跑起来会掉在工作区里的东西挡住了（`__pycache__/`、`.ruff_cache/`、
-`*.orig`、`*.rej`），所以 `git status` 里看到的只有你自己的改动。
-
-它做的正是上面那一节，一次做完，**主检出全程停在 `local`**：把工作区的改动写成一份 patch
-（新文件也算）→ 在 `pub` 上落到 `origin/main`、提交、推送 → 快进 `main`、把 `local` rebase
-上去 → 没被 `--path` 选中的改动用 stash 收起来、rebase 完再放回。
-
-几条约定是脚本替你守的，也是它存在的理由：
-
-- 主检出不在 `local`、`pub` 工作区脏、有 rebase/merge 停在半路 —— 都直接拒绝，不动任何东西。
-- 提交里只会有你 `--path` 指名的那几个文件；路径集合对不上就**不推**。
-- 消息不许以 `local:` 开头（那是本机提交的前缀），改动落在 `providers.toml` 时还要过一遍密钥自查。
-- 推之前的失败不会碰主检出；推之后的失败（`local` rebase 冲突）会把主检出恢复成干净的
-  `local`，然后告诉你提交已经在 `origin/main` 上、要哪两条命令把它落到本地。
-
-**这套流程里唯一没被脚本接管的是第三节**：改动已经成了一条压在 `local` 上的公共提交。
-那种情况要重写 `local` 的历史，脚本不替你猜哪几条该搬走 —— 照第三节手工做。
-
-### 二、本机改动：在 `local` 上提交，不推
-
-本机的东西就该落在主检出的工作区里（那正是服务端读的东西），所以这一条在主检出里直接改，
-不需要 worktree：
-
-```bash
-cd ~/.agents/gongga-agents
-git rebase main                # 先确认基是新的，再动手
-# 改
-git commit -am "local: ..."
-```
-
-`local` 没有上游分支，`git push` 在这里本来就会失败 —— 这是有意的，别给它加 upstream。
-本机的东西很少（一个内网 `base_url`、一个本机 provider），一条分支就够；再分出一条本机分支，
-等于把"这台机器在读什么"重新变成要查的问题。
-
-### 三、公共提交已经压在 `local` 上了：在 worktree 里搬去 `main`
-
-这是补救路径，也是这套流程里唯一重写历史的地方 —— 重写的只是 `local`，`main` 永远只快进，
-而手术全程在主检出之外的 worktree 里做，主检出从头到尾没有离开 `local`。
-
-先把哪几条是本机提交看清楚：
-
-```bash
-git log --oneline main..local
-```
-
-本机提交必须是**连续的一段**，而且在栈底。若不是（公共的和本机的交错），先把它们理顺：
-
-```bash
-cd ~/.agents/gongga-agents/.worktrees/work
-git checkout -B work local && git rebase -i pub    # 把 `local:` 那几行拖到最上面
-```
-
-不能写成 `git rebase -i pub local` —— `local` 在主检出里检出了，git 会拒绝。理顺之后，下面
-每一步里的 `local` 都换成 `work`，算出来的结果照样是新 `local` 该有的样子。
-
-```bash
-cd ~/.agents/gongga-agents/.worktrees/work
-git fetch origin && git checkout -B pub origin/main
-git log --oneline pub..local                   # 找出本机提交那一段的最后一条
-
-git branch -f machine <那条本机提交的 sha>
-git checkout -B public local                   # 拿 local 的整摞来切
-git rebase --onto pub machine                  # public = main + 公共提交
-
-git checkout pub && git merge --ff-only public
-git push origin pub:main                       # 公共的出去了，本机的还在 machine 上
-
-git checkout -B newlocal pub
-git cherry-pick machine                        # newlocal = main + 本机提交（冲突在这里解）
-```
-
-然后回主检出，一条命令落地：
-
-```bash
-cd ~/.agents/gongga-agents
-git status --short                            # 必须是干净的：reset --hard 不问你
-git fetch -q . refs/heads/pub:refs/heads/main
-git reset --hard newlocal                     # local 落到新基上，全程还在 local 上
-```
-
-最后回 worktree 收掉临时分支（`local` 已经不指着它们了）：
-
-```bash
-cd .worktrees/work
-git checkout -B pub origin/main && git branch -D public newlocal machine
-```
-
-- 手术放在 worktree 里，是因为服务端的自动 rebase 只在 `local` 是检出分支时才动手：检出在别处，
-  它就跳过，不会在你 rebase 到一半时插进来（它失败后会 `git rebase --abort`，那会把你做到一半的
-  进度一起撤掉）。
-- `git cherry-pick machine` 大概率撞在 `providers.toml` 的末尾：本机条目是文件最后一块，上游也
-  在改同一个文件。冲突时**两边都留** —— 上游的新字段照抄，本机那一块仍然放在最后。冲突在这个
-  worktree 里解掉，主检出那边只看得见结果。
-- `git reset --hard` 是这套流程里唯一直接改主检出工作区的命令，所以要它落地之前工作区是干净的，
-  而且落下来的是一条**没有冲突**的提交。它比"在主检出里 rebase 到一半"安全的地方就在这里：
-  文件一次性从旧 `local` 变成新 `local`，中间没有冲突态可被服务端读到。
-- 推之前再跑一遍密钥自查，`grep -nE '"(sk|ak|flm_ak|user)_' providers.toml` 必须无输出：
-  搬出去的提交立刻就是公开的。
+几条约定是脚本替你守的：只有 `--path` 指名的路径进提交，路径集合对不上就不推；改动落在
+`providers.toml` 时还要过一遍密钥自查。
 
 ### 校验
 
 ```bash
-git -C ~/.agents/gongga-agents branch --show-current       # 永远是 local
-git -C ~/.agents/gongga-agents worktree list               # 主检出 local，worktree 在 pub
-git -C ~/.agents/gongga-agents log --oneline local..main    # 应为空：local 永远包含 main
-git -C ~/.agents/gongga-agents log --oneline main..local    # 只应出现 local: 开头的提交
-git -C ~/.agents/gongga-agents rev-list --count main..local # 本机提交数，不随公共改动增长
-git -C ~/.agents/gongga-agents rev-parse main origin/main   # 推过之后两个 sha 相同
+git -C ~/.agents/gongga-agents branch --show-current         # 永远是 main
+git -C ~/.agents/gongga-agents rev-parse main origin/main    # 推过之后两个 sha 相同
+git -C ~/.agents/gongga-agents status --short                # 干净
 ```
-
-`git reflog` 能回到上面任何一步，所以这不是丢历史的操作；但也别对它用 `push --force` ——
-`main` 只快进，`--all` / `--mirror` 不用。
 
 #### 想验一个会推东西的东西：给它一个假远端，别给真的
 
@@ -432,10 +279,10 @@ git -C ~/.agents/gongga-agents rev-parse main origin/main   # 推过之后两个
 
 这里踩过一次，代价很具体：想证明 `publish.sh` 在「别人的 clone」里也能用，就在本机 clone 了一份，
 结果那个 clone 的 `origin` 指回本仓库的 `.git` —— 它推的 `main` 就是**真的** `main`。
-于是本地 `main` 领先了 `origin/main`，正是上一段说「不允许」的那个状态。抢救只有一条：
+于是本地 `main` 领先了 `origin/main`，正是上面说「不允许」的那个状态。抢救只有一条：
 
 ```bash
-git -C ~/.agents/gongga-agents branch -f main origin/main   # 拨回来，主检出不离开 local
+git -C ~/.agents/gongga-agents branch -f main origin/main   # 拨回来
 ```
 
 那条探针提交没上 GitHub，只留在本地 reflog 里；但**它本来可能上去**。同样的三分钟，用假远端不会
@@ -461,8 +308,5 @@ bash scripts/publish.sh -m "scripts: probe" --path scripts/publish.sh --remote p
 三条不变量，任何一次「会推」的验证都该断言它们，而不是断言「脚本没说错话」：
 
 1. 演练之后的 `origin/main` 与开始时**相同**（真远端没被碰过）；
-2. 主检出的 `branch --show-current` 还是 `local`，`git status --short` 干净；
+2. 主检出的 `branch --show-current` 还是 `main`，`git status --short` 干净；
 3. 本地 `main` 没有落后也没有领先：`git rev-parse main origin/main` 两个 sha 相等。
-
-第 2、3 条就是上一段那六行校验里最容易破的两条 —— 破的时候它们**不会报错**，只会让这台机器
-在旧基上跑、或者让整点同步再也快进不了。

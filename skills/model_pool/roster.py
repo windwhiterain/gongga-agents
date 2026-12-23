@@ -1,10 +1,10 @@
 """The machine's model roster: which provider serves which model, and which tier
 each model belongs to.
 
-Read the way the server reads it: one community checkout, its `local` branch
-carrying this machine's own entries, and `GONGGA_PROVIDERS_CATALOG` naming some
-other file instead. A credential is not in the roster -- it lives in the keystore
-beside it, `~/.agents/keys.toml`, which git does not track.
+Read the way the server reads it: one community checkout on `main`, and
+`GONGGA_PROVIDERS_CATALOG` naming some other file instead. A credential is not in
+the roster -- it lives in the keystore beside it, `~/.agents/keys.toml`, which git
+does not track.
 """
 
 import importlib.util
@@ -16,8 +16,8 @@ import tomllib
 AGENTS_HOME_ENV = "GONGGA_AGENTS_HOME"
 AGENTS_DIR_ENV = "GONGGA_AGENTS_DIR"
 AGENTS = os.environ.get(AGENTS_HOME_ENV) or os.path.join(os.path.expanduser("~"), ".agents")
-# One roster, from the community checkout. A machine's own entries are a branch of
-# that checkout (`local`), not a second file -- so nothing here merges two lists.
+# One roster, from the community checkout, not a second file -- so nothing here
+# merges two lists.
 CATALOG = os.path.join(
     os.environ.get(AGENTS_DIR_ENV) or os.path.join(AGENTS, "gongga-agents"),
     "providers.toml",

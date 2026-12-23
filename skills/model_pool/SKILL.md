@@ -280,9 +280,8 @@ test  = 0.00     # 默认 0：只在你点名 tier="test" 时才抽得到
 ## What it reads
 
 - **The roster** — `~/.agents/gongga-agents/providers.toml`, the one file the
-  server reads too (`GONGGA_PROVIDERS_CATALOG` names another). On this machine that
-  checkout is on its `local` branch, where this machine's own providers live;
-  upstream is `main`, and a `rebase` brings an upstream change down. Which models
+  server reads too (`GONGGA_PROVIDERS_CATALOG` names another), in a checkout on
+  `main` that a fast-forward keeps current. Which models
   exist, **which tier each is in**, which ids are
   retired, which provider serves each, the price, the parameter count.
 - **The key** — `~/.agents/keys.toml`, `[keys]` mapping a provider id to its key.
