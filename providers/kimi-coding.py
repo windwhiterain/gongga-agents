@@ -68,6 +68,16 @@ def minutes_of(window):
     return duration / 60
 
 
+def reset_time_of(*objects):
+    """The first ISO reset stamp the endpoint states under either casing."""
+    for obj in objects:
+        for key in ("reset_time", "resetTime"):
+            value = contract.raw(obj, key)
+            if isinstance(value, str) and value:
+                return value
+    return None
+
+
 def rows_of(payload):
     """Collect every usage row a response shape may carry, with its window length.
 
@@ -79,10 +89,14 @@ def rows_of(payload):
     for limit in contract.as_list(payload, "limits"):
         detail = contract.field(limit, "detail")
         if contract.is_object(detail):
-            rows.append({"detail": detail, "minutes": minutes_of(contract.field(limit, "window"))})
+            rows.append({
+                "detail": detail,
+                "minutes": minutes_of(contract.field(limit, "window")),
+                "reset_at": reset_time_of(detail, limit),
+            })
     data = contract.field(payload, "data")
     if isinstance(data, list):
-        rows += [{"detail": row, "minutes": None} for row in data]
+        rows += [{"detail": row, "minutes": None, "reset_at": reset_time_of(row)} for row in data]
     return rows
 
 
@@ -101,7 +115,15 @@ def parse(payload):
     reported = set()
     state = {"considered": 0}
 
-    def take(row, name):
+    def attach_reset(name, reset_at):
+        """Fill a reset onto a window another source already reported."""
+        if not reset_at:
+            return
+        for window in windows:
+            if window.get("name") == name and not window.get("resets_at"):
+                window["resets_at"] = reset_at
+
+    def take(row, name, reset_at=None):
         """Take one row's amounts as a window of the reading."""
         stated_percent = contract.raw(row, "remaining_percent")
         if stated_percent is contract.ABSENT or stated_percent is None:
@@ -109,7 +131,7 @@ def parse(payload):
         percent = contract.js_number(stated_percent)
         if contract.is_finite(percent):
             percentages.append(percent)
-            entry = contract.window_of(name, percent, 100)
+            entry = contract.window_of(name, percent, 100, reset_at)
             if entry is not None:
                 windows.append(entry)
             return True
@@ -123,7 +145,7 @@ def parse(payload):
         else:
             return False
         counts.append(remaining)
-        entry = contract.window_of(name, remaining, limit)
+        entry = contract.window_of(name, remaining, limit, reset_at)
         if entry is not None:
             windows.append(entry)
         return True
@@ -133,23 +155,33 @@ def parse(payload):
         if name is not None:
             reported.add(name)
         state["considered"] += 1
-        take(row["detail"], name if name is not None else f"limit-{state['considered']}")
+        take(
+            row["detail"],
+            name if name is not None else f"limit-{state['considered']}",
+            row.get("reset_at"),
+        )
 
     # `usage` is the current window's own summary and `usages` states, per key, the
     # share already spent in that window. A window one source already reported is
     # left alone rather than counted twice.
     usage = contract.field(payload, "usage")
-    if contract.is_object(usage) and "weekly" not in reported:
-        state["considered"] += 1
-        if take(usage, "weekly"):
-            reported.add("weekly")
+    if contract.is_object(usage):
+        reset_at = reset_time_of(usage)
+        if "weekly" in reported:
+            attach_reset("weekly", reset_at)
+        else:
+            state["considered"] += 1
+            if take(usage, "weekly", reset_at):
+                reported.add("weekly")
 
     for key, entry in contract.entries_of(contract.field(payload, "usages")):
         ratio = contract.js_number(contract.raw(entry, "used_ratio"))
         if not contract.is_finite(ratio):
             continue
         name = USAGE_WINDOW_NAMES.get(key) or key
+        reset_at = reset_time_of(entry)
         if name in reported:
+            attach_reset(name, reset_at)
             continue
         # The share is already spent, so what is left is its complement; a share
         # past the whole window clamps rather than reporting more than full.
@@ -157,7 +189,7 @@ def parse(payload):
         state["considered"] += 1
         reported.add(name)
         percentages.append(remaining)
-        window = contract.window_of(name, remaining, 100)
+        window = contract.window_of(name, remaining, 100, reset_at)
         if window is not None:
             windows.append(window)
 
