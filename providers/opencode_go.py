@@ -24,9 +24,7 @@ TIMEOUT_SECS = 20
 
 
 def modality_kind(mime):
-    """Map a wire MIME/kind to gongga's coarse modality word."""
-    if mime == "text":
-        return "text"
+    """Map a wire MIME/kind to gongga's non-text modality word."""
     if mime.startswith("image/") or mime == "image":
         return "image"
     if mime.startswith("video/") or mime == "video":
@@ -44,20 +42,24 @@ def convert(entry):
     cache = input_cost.get("cache") or {}
     reasoning = (entry.get("capabilities") or {}).get("reasoning") or {}
 
-    modalities = []
-    for mime in (entry.get("modalities") or {}).get("input", []):
-        kind = modality_kind(mime)
-        if kind is not None and kind not in modalities:
-            modalities.append(kind)
+    input_modalities = (entry.get("modalities") or {}).get("input")
+    modalities = None
+    if input_modalities is not None:
+        modalities = []
+        for mime in input_modalities:
+            kind = modality_kind(mime)
+            if kind is not None and kind not in modalities:
+                modalities.append(kind)
 
     model = {
         "id": entry.get("id"),
         "name": entry.get("name") or entry.get("id"),
         "context": limit.get("context"),
         "max_output_tokens": limit.get("output"),
-        "modalities": modalities,
         "reasoning_levels": list(reasoning.get("effort") or []),
     }
+    if modalities is not None:
+        model["modalities"] = modalities
     # A price is three rates or none: the server's `Price` has no optional field,
     # so a partial dict fails serde and costs every model the script found, not
     # just the one without a rate. Zero is a real rate here -- the relay does sell
