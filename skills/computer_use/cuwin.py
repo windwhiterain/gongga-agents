@@ -241,6 +241,49 @@ CONTROL_TYPES = {
 }
 
 
+def _ensure_comtypes():
+    """Import comtypes, locating an installed pure-Python copy when in a bare venv.
+
+    Device daemons spawn under the caller's `sys.executable`, which is often an
+    isolated venv without comtypes. comtypes is pure Python over ctypes, so a
+    copy installed for another CPython minor version on this machine loads here.
+    """
+    try:
+        import comtypes  # noqa: F401
+        return
+    except ImportError:
+        pass
+    import glob
+    import sys
+
+    candidates = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if entry and os.path.isdir(entry):
+            candidates.append(os.path.join(entry, "Lib", "site-packages"))
+    candidates.append(os.path.join(sys.base_prefix, "Lib", "site-packages"))
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        candidates.extend(glob.glob(os.path.join(
+            local, "Programs", "Python", "Python*", "Lib", "site-packages")))
+    for site in candidates:
+        if os.path.isfile(os.path.join(site, "comtypes", "__init__.py")):
+            if site not in sys.path:
+                sys.path.append(site)
+            import comtypes  # noqa: F401
+            return
+    import comtypes  # noqa: F401
+
+
+def uia_module():
+    """Return the generated UIAutomationCore typelib module for this process."""
+    import sys
+    if "comtypes" not in sys.modules:
+        sys.coinit_flags = 0
+    _ensure_comtypes()
+    from comtypes.client import GetModule
+    return GetModule("UIAutomationCore.dll")
+
+
 def _uia():
     """Create the UIA client once per process."""
     global _UIA_CLIENT
@@ -252,8 +295,9 @@ def _uia():
     # UIA wants a multithreaded apartment; comtypes defaults to single-threaded.
     if "comtypes" not in sys.modules:
         sys.coinit_flags = 0
-    from comtypes.client import CreateObject, GetModule
-    mod = GetModule("UIAutomationCore.dll")
+    _ensure_comtypes()
+    from comtypes.client import CreateObject
+    mod = uia_module()
     _UIA_CLIENT = CreateObject(mod.CUIAutomation, interface=mod.IUIAutomation)
     globals()["_UIA_CLIENT"] = _UIA_CLIENT
     return _UIA_CLIENT
