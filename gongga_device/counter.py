@@ -1,0 +1,38 @@
+"""A trivial in-process counter adapter demonstrating the resource contract."""
+
+from .adapter import ResourceAdapter
+from .errors import DeviceError
+
+
+class CounterAdapter(ResourceAdapter):
+    """One integer counter; reads are free, increments require the lease."""
+
+    def __init__(self):
+        self.value = 0
+        self.emit = None
+
+    async def start(self, emit):
+        self.emit = emit
+
+    def snapshot(self):
+        return {"value": self.value}
+
+    def requires_lease(self, method, params):
+        return method in {"increment", "reset"}
+
+    async def handle(self, method, params, context):
+        params = params or {}
+        if method == "get":
+            return self.snapshot()
+        if method == "increment":
+            amount = params.get("amount", 1)
+            if isinstance(amount, bool) or not isinstance(amount, int):
+                raise DeviceError("amount must be an integer", -32602)
+            self.value += amount
+            await self.emit("counter_changed", {"value": self.value})
+            return self.snapshot()
+        if method == "reset":
+            self.value = 0
+            await self.emit("counter_changed", {"value": self.value})
+            return self.snapshot()
+        raise DeviceError(f"unknown counter method: {method}", -32601)
