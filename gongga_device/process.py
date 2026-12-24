@@ -109,19 +109,20 @@ def process_started_at(pid):
     """Return the process start time in Unix milliseconds, or None if gone."""
     if pid is None or pid <= 0:
         return None
-    started = _windows_process_started_at(pid)
-    if started is not None:
-        return started
+    if sys.platform == "win32":
+        # Invariant: Windows identity is fully decided by OpenProcess + GetExitCodeProcess
+        # (a handle-open zombie reads as gone). os.kill(pid, 0) on a dead Windows pid can
+        # raise SystemError, so it is never used here.
+        return _windows_process_started_at(pid)
     started = _linux_process_started_at(pid)
     if started is not None:
         return started
-    if sys.platform != "win32":
-        started = _posix_process_started_at(pid)
-        if started is not None:
-            return started
+    started = _posix_process_started_at(pid)
+    if started is not None:
+        return started
     try:
         os.kill(pid, 0)
-    except (OSError, OverflowError):
+    except (OSError, OverflowError, SystemError):
         return None
     # An identity without a start time is never safe to use for shutdown.
     return None
