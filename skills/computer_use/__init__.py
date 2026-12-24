@@ -1,33 +1,32 @@
-"""Drive the desktop through an independent device daemon (device ``desktop:main``).
-
-PTC object facade (Windows UIA daemon):
+"""Background-first desktop control through the independent `desktop:main` UIA daemon.
 
     import computer_use as cu
 
     d = cu.start()                       # Desktop: client of the desktop:main daemon
-    w = d.window("cu-verify")            # Window by hwnd, or unique title fragment
-    nodes = w.tree()                     # tree nodes carry durable `id`s
-    edit = next(n for n in _flatten(nodes) if n["type"] == "Edit")
-    w.set_value(edit["id"], "hello")     # level 4 ValuePattern; sets w.changed/w.changes
-    w.invoke(button_id)                  # level 4 InvokePattern; act+verify in one call
-    w.shot()                             # window PNG path; coordinates are screenshot-pixels
-    w.click(x, y)                        # x,y in screenshot-pixels of the latest w.shot()
-    w.click(node["id"])                  # click an element id (center, system mouse)
-    d.close()                            # closes the daemon (exact pid); d.disconnect() leaves it
+    w = d.window("cu-verify")            # Window by hwnd or unique title fragment
+    nodes = w.tree()                     # durable element ids (el1_...)
+    w.click(500, 500, relative=True)     # level 4 PostMessage click; never touches foreground
+    w.click(500, 500, relative=True, use_system_input=True)  # explicit level 1 system click
+    w.invoke(button_id)                  # level 4 UIA InvokePattern; act+verify
+    w.set_value(edit_id, "hello")        # level 4 UIA ValuePattern; act+verify
+    w.paste("text")                      # level 4 clipboard + paste message (foreground unchanged)
+    w.shot()                             # PNG path; w.last_shot has coordinateSpace screenshot-pixels
+    d.close()                            # closes daemon (waits for exact pid exit); windows stay open
 
-The daemon owns UIA, input hooks, and the write lease. A `Desktop` holds one daemon
-client connection; a `Window` holds a window hwnd. `Desktop.close()` terminates the
-daemon; `Desktop.disconnect()` only drops this client. Element ids carry a signature
-(runtime id, control type, name, path, hwnd, daemon epoch) and are validated lazily:
-on mismatch `Refused.data` carries `current` (what is there now) and `candidates`,
-never a silent choice.
+Routing is explicit, never a silent fallback:
+- `use_system_input=False` (default) uses background routes only (level 4 for input, level 4 UIA
+  patterns, level 3 `show()` for non-activating restore requests): PostMessage mouse/key/WM_CHAR,
+  clipboard paste messages, WM_MOUSEWHEEL, and UIA ValuePattern. Foreground is not changed.
+  If background dispatch fails or is unsupported, it raises `Refused` (`FOREGROUND_REQUIRED`)
+  naming the fact and hinting `useSystemInput: true` rather than falling back on its own.
+- `use_system_input=True` selects foreground system input (`force_foreground` + SendInput/mouse_event),
+  level 1, checked against machine policy before any focus or input. Returns `route: "system-input"`.
+- `focus()` is level 2. Every write requires the daemon lease; reads are free.
 
-Module-level functions keep the eight existing names as a superset over the daemon on
-Windows (`doctor`, `windows`, `shot`, `tree`, `click`, `type_text`, `key`, `focus`),
-returning data instead of exit codes. Module-level `click` defaults to legacy
-`coordinate_space="screen"`; `Window.click` and `Desktop.click` default to dsh's
-`coordinate_space="screenshot-pixels"`. Non-Windows platforms keep the local `cu`
-backend for module-level functions; `cu.py`'s CLI is unchanged.
+Durable ids are validated lazily; stale ones raise `Refused` with `name == "STALE_SNAPSHOT"`,
+`data["current"]`, and `data["candidates"]`. Named errors (`e.name` and `e.data["name"]`, also
+prefixed on `str(e)`) follow the cua error table. Non-Windows platforms keep local `cu` module
+functions and the `cu.py` CLI.
 """
 
 import asyncio
@@ -37,7 +36,7 @@ import sys
 import threading
 
 from gongga_device.client import SyncDeviceClient
-from gongga_device.errors import DeviceError
+from gongga_device.errors import DaemonExited, DeviceError
 from gongga_device.manager import submit_close
 from gongga_device.registry import paths_for, public_record, read_record, record_live
 
@@ -59,6 +58,7 @@ class Refused(RuntimeError):
     def __init__(self, message, data=None, code=None):
         super().__init__(message)
         self.data = data or {}
+        self.name = self.data.get("name")
         self.code = code
 
 
@@ -88,6 +88,9 @@ def _refused_from(error):
     elif data.get("holder") is not None:
         reason = data.get("reason", "lease_required")
         message = f"{reason}: {message}; holder={json.dumps(data['holder'], ensure_ascii=False)}"
+    name = data.get("name")
+    if name and not str(message).startswith(str(name)):
+        message = f"{name}: {message}"
     return Refused(message, data=data, code=code)
 
 
@@ -240,6 +243,75 @@ def tree(window=None, depth=5, limit=150):
     return _default().tree(window=window, depth=depth, limit=limit)
 
 
+def _window_ref(window):
+    if isinstance(window, Window):
+        return window.hwnd
+    if isinstance(window, dict) and "hwnd" in window:
+        return window["hwnd"]
+    return window
+
+
+def _click_params(
+    target=None,
+    y=None,
+    *,
+    id=None,
+    x=None,
+    double=False,
+    right=False,
+    relative=False,
+    hold_ms=None,
+    use_system_input=False,
+    coordinate_space="screenshot-pixels",
+    mouse_button=None,
+    click_count=None,
+):
+    params = {
+        "double": double,
+        "right": right,
+        "relative": bool(relative),
+        "useSystemInput": bool(use_system_input),
+    }
+    if mouse_button is not None:
+        params["mouseButton"] = mouse_button
+    if click_count is not None:
+        params["clickCount"] = click_count
+    if hold_ms is not None:
+        params["holdMs"] = hold_ms
+    if id is None and isinstance(target, str) and target.startswith(ID_PREFIX):
+        id = target
+    elif id is None and isinstance(target, dict) and "id" in target:
+        id = target["id"]
+    elif (
+        id is None and isinstance(target, (int, float)) and y is not None and x is None
+    ):
+        x = target
+    if id is not None:
+        params["id"] = id
+    else:
+        if x is None or y is None:
+            raise Refused("click needs an element id or x and y")
+        params.update({"x": x, "y": y, "coordinateSpace": coordinate_space})
+    return params
+
+
+def _key_params(
+    combo=None, *, key_name=None, modifiers=None, use_system_input=False, hold_ms=None
+):
+    params = {"useSystemInput": bool(use_system_input)}
+    if combo is not None:
+        params["combo"] = combo
+    if key_name is not None:
+        params["key"] = key_name
+    if modifiers is not None:
+        params["modifiers"] = modifiers
+    if hold_ms is not None:
+        params["holdMs"] = hold_ms
+    if "combo" not in params and "key" not in params:
+        raise Refused("key needs combo (for example 'a' or 'ctrl+l') or key_name")
+    return params
+
+
 def click(
     x=None,
     y=None,
@@ -248,22 +320,31 @@ def click(
     window=None,
     id=None,
     coordinate_space="screen",
+    relative=False,
+    hold_ms=None,
+    use_system_input=False,
+    mouse_button=None,
+    click_count=None,
 ):
+    """Click by element id or coordinates. Background PostMessage by default (level 4, no focus steal); pass use_system_input=True for explicit level 1 system click."""
     if not _IS_WINDOWS:
         return cu.click(x, y, double=double, right=right, window=window)
-    params = {"double": double, "right": right}
-    if id is not None:
-        params["id"] = id
-    elif isinstance(x, str) and x.startswith(ID_PREFIX):
-        params["id"] = x
-    elif isinstance(x, dict) and "id" in x:
-        params["id"] = x["id"]
-    else:
-        if x is None or y is None:
-            raise Refused("click needs id=... or both x and y")
-        params.update({"x": x, "y": y, "coordinateSpace": coordinate_space})
+    params = _click_params(
+        id=id,
+        x=x if not isinstance(x, (str, dict)) else None,
+        y=y,
+        target=x if isinstance(x, (str, dict)) else None,
+        double=double,
+        right=right,
+        relative=relative,
+        hold_ms=hold_ms,
+        use_system_input=use_system_input,
+        coordinate_space=coordinate_space,
+        mouse_button=mouse_button,
+        click_count=click_count,
+    )
     if window is not None:
-        params["window"] = window["hwnd"] if isinstance(window, Window) else window
+        params["window"] = _window_ref(window)
     return _default()._write("click", params)
 
 
@@ -280,30 +361,133 @@ def set_value(id, text):
 setValue = set_value
 
 
-def type_text(text, window=None):
+def type_text(text, window=None, id=None, use_system_input=False):
+    """Type text via UIA ValuePattern or background WM_CHAR (level 4); explicit foreground SendInput with use_system_input=True (level 1)."""
     if not _IS_WINDOWS:
         return cu.type_text(text, window=window)
-    params = {"text": text}
+    params = {"text": text, "useSystemInput": bool(use_system_input)}
+    if id is not None:
+        params["id"] = id
     if window is not None:
-        params["window"] = window["hwnd"] if isinstance(window, Window) else window
+        params["window"] = _window_ref(window)
     return _default()._write("type_text", params)
 
 
-def key(combo, window=None):
+def key(
+    combo=None,
+    window=None,
+    *,
+    id=None,
+    modifiers=None,
+    use_system_input=False,
+    hold_ms=None,
+):
+    """Send a key via background PostMessage WM_KEYDOWN/UP (level 4) or explicit foreground system keys (level 1)."""
     if not _IS_WINDOWS:
         return cu.key(combo, window=window)
-    params = {"combo": combo}
+    params = _key_params(
+        combo, modifiers=modifiers, use_system_input=use_system_input, hold_ms=hold_ms
+    )
+    if id is not None:
+        params["id"] = id
     if window is not None:
-        params["window"] = window["hwnd"] if isinstance(window, Window) else window
+        params["window"] = _window_ref(window)
     return _default()._write("key", params)
+
+
+def paste(text, window=None, id=None, format="text", use_system_input=False):
+    """Clipboard + background paste message (level 4, verifies text in UIA values; PASTE_NOT_CONSUMED otherwise)."""
+    if not _IS_WINDOWS:
+        raise Refused("background paste daemon method is Windows-only")
+    params = {"text": text, "format": format, "useSystemInput": bool(use_system_input)}
+    if id is not None:
+        params["id"] = id
+    if window is not None:
+        params["window"] = _window_ref(window)
+    return _default()._write("paste", params)
+
+
+def drag(
+    from_x,
+    from_y,
+    to_x,
+    to_y,
+    window=None,
+    *,
+    relative=False,
+    use_system_input=False,
+    hold_ms=None,
+    steps=None,
+):
+    if not _IS_WINDOWS:
+        raise Refused("drag daemon method is Windows-only")
+    params = {
+        "fromX": from_x,
+        "fromY": from_y,
+        "toX": to_x,
+        "toY": to_y,
+        "relative": bool(relative),
+        "useSystemInput": bool(use_system_input),
+    }
+    if hold_ms is not None:
+        params["holdMs"] = hold_ms
+    if steps is not None:
+        params["steps"] = steps
+    if window is not None:
+        params["window"] = _window_ref(window)
+    return _default()._write("drag", params)
+
+
+def scroll(
+    delta_lines_y=0,
+    delta_lines_x=0,
+    window=None,
+    *,
+    x=None,
+    y=None,
+    relative=False,
+    use_system_input=False,
+):
+    if not _IS_WINDOWS:
+        raise Refused("scroll daemon method is Windows-only")
+    params = {
+        "deltaLinesY": delta_lines_y,
+        "deltaLinesX": delta_lines_x,
+        "relative": bool(relative),
+        "useSystemInput": bool(use_system_input),
+    }
+    if x is not None and y is not None:
+        params.update({"x": x, "y": y})
+    if window is not None:
+        params["window"] = _window_ref(window)
+    return _default()._write("scroll", params)
+
+
+def show(window):
+    """Level 3 window restore request (SW_SHOWNOACTIVATE); reports measured foregroundChanged facts."""
+    if not _IS_WINDOWS:
+        raise Refused("show daemon method is Windows-only")
+    return _default()._write("show", {"window": _window_ref(window)})
+
+
+def show_diff(window=None):
+    """Return tree diff since the previous tree() read for this window and advance its baseline."""
+    if not _IS_WINDOWS:
+        raise Refused("show_diff daemon method is Windows-only")
+    return _default()._request(
+        "showDiff", {"window": _window_ref(window) if window is not None else None}
+    )
+
+
+def capabilities():
+    """Daemon method capabilities, level table, error names, and OS limitation notes."""
+    return _default()._request("getCapabilities")
 
 
 def focus(window):
     if not _IS_WINDOWS:
         return cu.focus(window)
-    if isinstance(window, Window):
-        window = window.hwnd
-    return _default()._write("focus", {"window": window})
+    return _default()._write("focus", {"window": _window_ref(window)})
 
 
 class Desktop:
@@ -339,11 +523,16 @@ class Desktop:
         return client.hello.get("pid") if client.hello else None
 
     def _request(self, method, params=None, lease_token=None):
-        client = self._ensure_client()
-        try:
-            return client.request(method, params or {}, lease_token=lease_token)
-        except DeviceError as exc:
-            raise _refused_from(exc) from None
+        for attempt in (1, 2):
+            client = self._ensure_client()
+            try:
+                return client.request(method, params or {}, lease_token=lease_token)
+            except DaemonExited as exc:
+                self.disconnect()
+                if attempt == 2:
+                    raise _refused_from(exc) from None
+            except DeviceError as exc:
+                raise _refused_from(exc) from None
 
     def _write(self, method, params=None):
         self._ensure_client()
@@ -470,29 +659,140 @@ class Desktop:
         double=False,
         right=False,
         window=None,
+        relative=False,
+        hold_ms=None,
+        use_system_input=False,
         coordinate_space="screenshot-pixels",
+        mouse_button=None,
+        click_count=None,
     ):
-        params = {"double": double, "right": right}
-        if id is None and isinstance(target, str) and target.startswith(ID_PREFIX):
-            id = target
-        elif id is None and isinstance(target, dict) and "id" in target:
-            id = target["id"]
-        elif (
-            id is None
-            and isinstance(target, (int, float))
-            and y is not None
-            and x is None
-        ):
-            x = target
+        params = _click_params(
+            target,
+            y,
+            id=id,
+            x=x,
+            double=double,
+            right=right,
+            relative=relative,
+            hold_ms=hold_ms,
+            use_system_input=use_system_input,
+            coordinate_space=coordinate_space,
+            mouse_button=mouse_button,
+            click_count=click_count,
+        )
+        if window is not None:
+            params["window"] = _window_ref(window)
+        return self._write("click", params)
+
+    def key(
+        self,
+        combo=None,
+        window=None,
+        *,
+        id=None,
+        key_name=None,
+        modifiers=None,
+        use_system_input=False,
+        hold_ms=None,
+    ):
+        params = _key_params(
+            combo,
+            key_name=key_name,
+            modifiers=modifiers,
+            use_system_input=use_system_input,
+            hold_ms=hold_ms,
+        )
         if id is not None:
             params["id"] = id
-        else:
-            if x is None or y is None:
-                raise Refused("click needs an element id or x and y")
-            params.update({"x": x, "y": y, "coordinateSpace": coordinate_space})
         if window is not None:
-            params["window"] = window.hwnd if isinstance(window, Window) else window
-        return self._write("click", params)
+            params["window"] = _window_ref(window)
+        return self._write("key", params)
+
+    press_key = key
+
+    def type_text(self, text, window=None, *, id=None, use_system_input=False):
+        params = {"text": text, "useSystemInput": bool(use_system_input)}
+        if id is not None:
+            params["id"] = id
+        if window is not None:
+            params["window"] = _window_ref(window)
+        return self._write("type_text", params)
+
+    def paste(
+        self, text, window=None, *, id=None, format="text", use_system_input=False
+    ):
+        params = {
+            "text": text,
+            "format": format,
+            "useSystemInput": bool(use_system_input),
+        }
+        if id is not None:
+            params["id"] = id
+        if window is not None:
+            params["window"] = _window_ref(window)
+        return self._write("paste", params)
+
+    def drag(
+        self,
+        from_x,
+        from_y,
+        to_x,
+        to_y,
+        window=None,
+        *,
+        relative=False,
+        use_system_input=False,
+        hold_ms=None,
+        steps=None,
+    ):
+        params = {
+            "fromX": from_x,
+            "fromY": from_y,
+            "toX": to_x,
+            "toY": to_y,
+            "relative": bool(relative),
+            "useSystemInput": bool(use_system_input),
+        }
+        if hold_ms is not None:
+            params["holdMs"] = hold_ms
+        if steps is not None:
+            params["steps"] = steps
+        if window is not None:
+            params["window"] = _window_ref(window)
+        return self._write("drag", params)
+
+    def scroll(
+        self,
+        delta_lines_y=0,
+        delta_lines_x=0,
+        window=None,
+        *,
+        x=None,
+        y=None,
+        relative=False,
+        use_system_input=False,
+    ):
+        params = {
+            "deltaLinesY": delta_lines_y,
+            "deltaLinesX": delta_lines_x,
+            "relative": bool(relative),
+            "useSystemInput": bool(use_system_input),
+        }
+        if x is not None and y is not None:
+            params.update({"x": x, "y": y})
+        if window is not None:
+            params["window"] = _window_ref(window)
+        return self._write("scroll", params)
+
+    def show(self, window):
+        return self._write("show", {"window": _window_ref(window)})
+
+    def show_diff(self, window=None):
+        spec = _window_ref(window) if window is not None else None
+        return self._request("showDiff", {"window": spec})
+
+    def capabilities(self):
+        return self._request("getCapabilities")
 
     def shot(self, window=None, scale=1.0, out_path=None):
         spec = window.hwnd if isinstance(window, Window) else window
@@ -563,36 +863,126 @@ class Window:
         x=None,
         double=False,
         right=False,
+        relative=False,
+        hold_ms=None,
+        use_system_input=False,
         coordinate_space="screenshot-pixels",
+        mouse_button=None,
+        click_count=None,
     ):
-        params = {"double": double, "right": right}
-        if id is None and isinstance(target, str) and target.startswith(ID_PREFIX):
-            id = target
-        elif id is None and isinstance(target, dict) and "id" in target:
-            id = target["id"]
-        elif (
-            id is None
-            and isinstance(target, (int, float))
-            and y is not None
-            and x is None
-        ):
-            x = target
-        if id is not None:
-            params["id"] = id
-        else:
-            if x is None or y is None:
-                raise Refused("click needs an element id or x and y")
-            params.update({"x": x, "y": y, "coordinateSpace": coordinate_space})
+        params = _click_params(
+            target,
+            y,
+            id=id,
+            x=x,
+            double=double,
+            right=right,
+            relative=relative,
+            hold_ms=hold_ms,
+            use_system_input=use_system_input,
+            coordinate_space=coordinate_space,
+            mouse_button=mouse_button,
+            click_count=click_count,
+        )
         self._call("click", params)
         return self
 
-    def type_text(self, text):
-        self._call("type_text", {"text": text})
+    def type_text(self, text, *, id=None, use_system_input=False):
+        params = {"text": text, "useSystemInput": bool(use_system_input)}
+        if id is not None:
+            params["id"] = id
+        self._call("type_text", params)
         return self
 
-    def key(self, combo):
-        self._call("key", {"combo": combo})
+    def key(
+        self,
+        combo=None,
+        *,
+        id=None,
+        key_name=None,
+        modifiers=None,
+        use_system_input=False,
+        hold_ms=None,
+    ):
+        params = _key_params(
+            combo,
+            key_name=key_name,
+            modifiers=modifiers,
+            use_system_input=use_system_input,
+            hold_ms=hold_ms,
+        )
+        if id is not None:
+            params["id"] = id
+        self._call("key", params)
         return self
+
+    press_key = key
+
+    def paste(self, text, *, id=None, format="text", use_system_input=False):
+        params = {
+            "text": text,
+            "format": format,
+            "useSystemInput": bool(use_system_input),
+        }
+        if id is not None:
+            params["id"] = id
+        self._call("paste", params)
+        return self
+
+    def drag(
+        self,
+        from_x,
+        from_y,
+        to_x,
+        to_y,
+        *,
+        relative=False,
+        use_system_input=False,
+        hold_ms=None,
+        steps=None,
+    ):
+        params = {
+            "fromX": from_x,
+            "fromY": from_y,
+            "toX": to_x,
+            "toY": to_y,
+            "relative": bool(relative),
+            "useSystemInput": bool(use_system_input),
+        }
+        if hold_ms is not None:
+            params["holdMs"] = hold_ms
+        if steps is not None:
+            params["steps"] = steps
+        self._call("drag", params)
+        return self
+
+    def scroll(
+        self,
+        delta_lines_y=0,
+        delta_lines_x=0,
+        *,
+        x=None,
+        y=None,
+        relative=False,
+        use_system_input=False,
+    ):
+        params = {
+            "deltaLinesY": delta_lines_y,
+            "deltaLinesX": delta_lines_x,
+            "relative": bool(relative),
+            "useSystemInput": bool(use_system_input),
+        }
+        if x is not None and y is not None:
+            params.update({"x": x, "y": y})
+        self._call("scroll", params)
+        return self
+
+    def show(self):
+        self._call("show", {})
+        return self
+
+    def show_diff(self):
+        return self._call("showDiff", {}, write=False)
 
     def focus(self):
         self._call("focus", {"window": self.hwnd})

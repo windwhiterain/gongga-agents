@@ -28,11 +28,76 @@
       "type": "object",
       "properties": {
         "window": {},
-        "scale": {
-          "type": "number"
-        },
+        "scale": { "type": "number" },
         "out_path": {}
       },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "drag": {
+      "type": "object",
+      "properties": {
+        "from_x": { "type": "number" },
+        "from_y": { "type": "number" },
+        "to_x": { "type": "number" },
+        "to_y": { "type": "number" },
+        "window": {},
+        "relative": { "type": "boolean" },
+        "use_system_input": { "type": "boolean" },
+        "hold_ms": { "type": "integer" },
+        "steps": { "type": "integer" }
+      },
+      "required": ["from_x", "from_y", "to_x", "to_y"],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "scroll": {
+      "type": "object",
+      "properties": {
+        "delta_lines_y": { "type": "integer" },
+        "delta_lines_x": { "type": "integer" },
+        "window": {},
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "relative": { "type": "boolean" },
+        "use_system_input": { "type": "boolean" }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "paste": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "window": {},
+        "id": {},
+        "format": { "type": "string" },
+        "use_system_input": { "type": "boolean" }
+      },
+      "required": ["text"],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "show": {
+      "type": "object",
+      "properties": {
+        "window": {}
+      },
+      "required": ["window"],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "show_diff": {
+      "type": "object",
+      "properties": {
+        "window": {}
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {},
       "harness_control": true,
       "unescape": "/output"
     },
@@ -54,22 +119,17 @@
       "type": "object",
       "properties": {
         "id": {},
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "double": {
-          "type": "boolean"
-        },
-        "right": {
-          "type": "boolean"
-        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "double": { "type": "boolean" },
+        "right": { "type": "boolean" },
         "window": {},
-        "coordinate_space": {
-          "type": "string"
-        }
+        "coordinate_space": { "type": "string" },
+        "relative": { "type": "boolean" },
+        "use_system_input": { "type": "boolean" },
+        "hold_ms": { "type": "integer" },
+        "mouse_button": { "type": "string" },
+        "click_count": { "type": "integer" }
       },
       "harness_control": true,
       "unescape": "/output"
@@ -106,7 +166,11 @@
         "text": {
           "type": "string"
         },
-        "window": {}
+        "window": {},
+        "id": {},
+        "use_system_input": {
+          "type": "boolean"
+        }
       },
       "required": [
         "text"
@@ -120,11 +184,21 @@
         "combo": {
           "type": "string"
         },
-        "window": {}
+        "window": {},
+        "id": {},
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "use_system_input": {
+          "type": "boolean"
+        },
+        "hold_ms": {
+          "type": "integer"
+        }
       },
-      "required": [
-        "combo"
-      ],
       "harness_control": true,
       "unescape": "/output"
     },

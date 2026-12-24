@@ -290,6 +290,7 @@ def policy_refusal(level, policy, source, path, facts):
     required_idle = policy["level_idle_ms"][str(level)]
     base = {
         "name": "POLICY_REFUSED",
+        "policyName": "POLICY_REFUSED",
         "level": level,
         "allowed_levels": list(allowed),
         "required_idle_ms": required_idle,
@@ -315,5 +316,11 @@ def policy_refusal(level, policy, source, path, facts):
             f"user keyboard/mouse input {facts['user_idle_ms']} ms ago; "
             f"level {level} requires {required_idle} ms idle"
         )
-        return {**base, "reason": "user_active", "fact": fact}
+        return {
+            **base,
+            "name": "USER_ACTIVE",
+            "policyName": "POLICY_REFUSED",
+            "reason": "user_active",
+            "fact": fact,
+        }
     return None

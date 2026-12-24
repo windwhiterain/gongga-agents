@@ -1,6 +1,6 @@
 ---
 name: computer_use
-description: Drive the Windows desktop through an independent desktop:main UIA device daemon — durable element ids, UIA invoke/setValue (level 4), lease-protected input, machine policy gates, window screenshots, and event subscriptions. Use when a task needs native GUI state or input that a CLI or API cannot do. Windows UIA daemon verified; macOS/Linux keep their local backends for module functions only.
+description: Drive the Windows desktop through the desktop:main UIA device daemon — background-first PostMessage/UIA input that never steals focus, explicit use_system_input level 1 fallback, durable element ids, lease, machine policy, relative coordinates, paste with verification, and the cua error names. Use when a task needs native GUI state or input a CLI or API cannot do. Windows verified; macOS/Linux keep local backends for module functions only.
 ---
 
 # computer_use
@@ -8,67 +8,117 @@ description: Drive the Windows desktop through an independent desktop:main UIA d
 Prefer a CLI, API, or config file whenever one can do the job. Use this skill when only the GUI can.
 For web pages, prefer the `browser` skill (DOM snapshot/refs/text) over clicking desktop pixels.
 
-On Windows, the desktop is owned by an **independent system daemon** (`device = "desktop:main"`,
-adapter `skills.computer_use.adapter:DesktopAdapter`), not by your session or PTC kernel.
-The daemon holds the UIA client, the low-level input hooks, the write lease, and the single
-input writer. Sessions and harnesses are clients. Registry and addressable screenshots live
-under `%LOCALAPPDATA%/gongga/devices/<sha256(desktop:main)>/` (outside any repo or home).
-Screenshots never go into temp directories and `close()` never touches desktop windows.
+The Windows desktop is owned by an **independent system daemon** (device `desktop:main`,
+adapter `skills.computer_use.adapter:DesktopAdapter`): one UIA client, the low-level input
+hooks, the write lease, and the only input writer. Sessions and harnesses are clients.
+Registry and screenshots live under `%LOCALAPPDATA%/gongga/devices/<sha256(desktop:main)>/`.
+`close()` ends the daemon only and never touches desktop windows.
 
-## PTC object facade (preferred on Windows)
+## Input is background-first; foreground is explicit
+
+Every pointer/keyboard verb has two routes and the daemon picks one explicitly — **never a
+silent fallback**:
+
+| Route | Level | Mechanism | When |
+|---|---|---|---|
+| background (default) | 4 | PostMessage `WM_LBUTTONDOWN/UP`, `WM_KEYDOWN/UP`, `WM_CHAR`, `WM_MOUSEWHEEL`, background paste, UIA `ValuePattern` | default; `GetForegroundWindow` measured before/after and returned as `foregroundUnchanged` |
+| system input | 1 | `force_foreground` + `SendInput`/`mouse_event` | only with `use_system_input=True`; policy-gated before any focus or input; `route: "system-input"` |
+| focus | 2 | foreground focus | `focus(window)` only |
+| show | 3 | `ShowWindow(SW_SHOWNOACTIVATE)` restore request | `show(window)`; measured `foregroundChanged` returned |
+
+If a background route cannot run or fails (PostMessage refused, UWP keyboard, modifier chord,
+point outside client area, paste not consumed), the call **raises `Refused`** naming the fact
+(`FOREGROUND_REQUIRED`, `WINDOW_OBSCURED`, `PASTE_NOT_CONSUMED`, …) with a hint to pass
+`use_system_input=True` — it never silently switches to foreground input.
+
+### Honest Windows limits (measured; do not work around them silently)
+
+- Stock WinForms buttons/forms **ignore posted `WM_LBUTTONDOWN/UP`** (they need physical
+capture/queue state). Controls with their own `WndProc` or coordinate-reading controls
+  receive them. For buttons prefer `invoke(id)`; if a background click returns `changed: false`
+  with the PostMessage hint, use `invoke(id)` or pass `use_system_input=True` explicitly.
+- PostMessage mouse does not support UI frameworks with `EnableMouseInPointer` enabled
+  (UWP, WPF, WinUI); Chromium-based applications are known to work.
+- PostMessage keyboard does not support UWP (AttachThreadInput unavailable).
+- **Modifier chords (`ctrl+l`) are refused in the background** with `FOREGROUND_REQUIRED`:
+  posted messages do not update keyboard-state snapshots, so a chord can insert the bare key
+  instead. Use `use_system_input=True`, or `paste()`/`set_value` for text.
+- Raw `WM_PASTE` to WinForms TextBox clears or drops text; the measured working background
+  paste is `WM_CHAR` with `wParam=0x16` (the Ctrl+V control character). `paste()` picks by
+  window class and **verifies** the text appears in UIA values, else raises
+  `PASTE_NOT_CONSUMED` with the values it saw. Raw `WM_PASTE` is used for native
+  `Edit`/`RichEdit` classes.
+- `SW_SHOWNOACTIVATE` on a minimized window restores it on this build, and the window
+  manager may or may not move foreground to it; `show()` returns the measured
+  `foregroundChanged`, never a promise.
+- System input limits: input may not be received when the user changes focus mid-operation;
+  raw-input enabled games do not process SendInput.
+
+`capabilities()` returns these notes (`backgroundInputNotes`, `systemInputNotes`,
+`osVerifiedNotes`) plus method/level/error tables. `doctor()` reports the live session fact
+(`OpenInputDesktop` name; `SESSION_LOCKED` errors name it when locked).
+
+## PTC facade
 
 ```python
 import computer_use as cu
 
-d = cu.start()                          # attach or spawn the desktop:main daemon -> Desktop
-w = d.window("cu-scratch")              # by hwnd or unique title fragment (ambiguous -> Refused with candidates)
+d = cu.start()                          # attach or spawn desktop:main daemon -> Desktop
+w = d.window("cu-scratch")              # by hwnd or unique title fragment
 
-nodes = w.tree()                        # nested nodes: id, type, name, automationId, runtimeId, rect, value?
+nodes = w.tree()                        # nested nodes with durable ids (el1_...)
 edit = next(n for n in nodes if n["type"] == "Edit")
+w.set_value(edit["id"], "hello")        # level 4; w.changed / w.changes / w.last updated
+w.invoke(button_id)                     # level 4 InvokePattern (never becomes a click)
 
-w.set_value(edit["id"], "hello")        # level 4 ValuePattern.SetValue; sets w.changed, w.changes, w.last
-assert w.last["verifiedValue"]          # ValuePattern read-back equals requested text
+w.click(500, 500, relative=True)        # background PostMessage click, level 4
+w.click(edit_id)                        # background click at element rect center
+w.click(200, 200, relative=True, use_system_input=True)   # explicit level 1
+w.key("z", id=edit_id)                  # background WM_KEYDOWN/UP to element hwnd
+w.type_text("M")                        # WM_CHAR to the window's focus hwnd (level 4)
+w.type_text("U", id=edit_id)            # UIA ValuePattern append (level 4)
+w.paste("text", id=edit_id)             # clipboard + background paste, verified
+w.drag(100, 200, 300, 200, relative=True)
+w.scroll(delta_lines_y=-1, relative=True, x=100, y=200)
+shot_path = w.shot()                    # PNG path; w.last_shot carries coordinateSpace etc.
+w.click(120, 40)                        # x,y in pixels of the LATEST w.shot()
+w.show()                                # level 3 restore request (facts returned)
+w.show_diff()                           # tree diff since the last tree() for this window
 
-button = next(n for n in nodes if n["name"] == "Save")
-w.invoke(button["id"])                  # level 4 InvokePattern.Invoke (never silently falls back to mouse click)
-
-shot_path = w.shot()                    # PNG path; w.last_shot has coordinateSpace="screenshot-pixels"
-w.click(node_id)                        # click center of element (system mouse, level 1)
-w.click(120, 40)                        # x,y in pixels of the LATEST w.shot() of this window (screenshot-pixels)
-w.type_text("abc")                      # Unicode SendInput (level 1); w.key("ctrl+s") (level 1)
-w.focus()                               # foreground focus (level 2)
-
-d.release_lease()                       # optional; lease is also released on disconnect
-d.disconnect()                          # close ONLY this client connection; daemon keeps running
-d.close()                               # close daemon (waits for exact pid exit); desktop windows stay open
+d.release_lease()
+d.disconnect()                          # close this client only; daemon keeps running
+d.close()                               # terminate daemon (exact pid); windows stay open
 ```
 
 `start` returns a `Desktop` object, which is not JSON. Use it in PTC (`run_code`); command calls
-(`run_skill` with a `schema.json` function name) work for the module-level functions below.
+(`run_skill` with a `schema.json` function name) work for the module-level functions.
 
 ### Returns and errors
 
-- Write methods on `Window` (`invoke`, `set_value`/`setValue`, `click`, `type_text`, `key`, `focus`)
-  return `self` and set `w.changed`, `w.changes` (the tree diff), and `w.last` (full result dict).
-  Reads (`tree`, `shot`) do not overwrite `changed`/`changes`.
+- Write methods on `Window` (`invoke`, `set_value`/`setValue`, `click`, `type_text`, `key`,
+  `paste`, `drag`, `scroll`, `focus`, `show`) return `self` and set `w.changed`, `w.changes`
+  (the tree diff), and `w.last` (the full result dict). Reads (`tree`, `shot`) do not
+  overwrite them.
 - **Act + verify**: every write returns `dispatched: true`, `changed` (bool), and `diff`
   (`{"counts": {...}, "added": [...], "removed": [...], "changed": [{"before", "after", "fields"}]}`).
-  `changed: false` carries a `hint`: the action was dispatched, but the accessibility tree had not
-  changed when read back (an app can process a click on its message loop after the call returns).
-  Confirm with a fresh `w.tree()` or `w.shot()` before assuming an effect.
-- Refusals raise `computer_use.Refused` with `.code` and `.data` (the daemon's structured facts):
-  - `code == -32030`: lease required. Another client holds the write lease; `data["holder"]` names
-    it (`owner_client_id`, `owner_label`, `metadata`, `acquired_at`). Reads stay free.
-  - `code == -32041` (`name == "POLICY_REFUSED"`): machine policy or input-activity gate refused.
-    `data["fact"]` is the refusing fact (for example, `"user keyboard/mouse input 3734 ms ago; level 1
-    requires 1000000000 ms idle"` or `"machine policy allows only levels [4]; level 1 refused"`).
-  - `code == -32042` (`name == "STALE_ID"`): the durable id no longer matches. **No element was acted
+  `changed: false` carries a `hint` naming the measured limitation (for example stock WinForms
+  buttons ignoring posted mouse messages, or the app processing the click after the call
+  returned). Confirm with a fresh `w.tree()` or `w.show_diff()` before assuming no effect.
+- Refusals raise `computer_use.Refused` with `.name`, `.code`, and `.data` (the daemon's
+  structured facts):
+  - Lease: `code == -32030`, `data["holder"]` names the holder (`owner_client_id`,
+    `owner_label`, `metadata`, `acquired_at`). Reads stay free.
+  - `USER_ACTIVE` (`code == -32041`, `data["policyName"] == "POLICY_REFUSED"`): machine
+    policy or the input-activity gate refused; `data["fact"]` is the refusing fact, e.g.
+    `"user keyboard/mouse input 3422 ms ago; level 4 requires 1000000000 ms idle"`.
+  - `STALE_SNAPSHOT` (`-32042`): the durable id no longer matches. **No element was acted
     on.** `data["current"]` is what sits at the old path now (with its own fresh id), and
-    `data["candidates"]` lists matching controls now in the window (fresh ids). Pick explicitly.
-  - Window gone: `code == -32044` (`WINDOW_NOT_FOUND` / `WINDOW_CHANGED`) with `data["candidates"]`
-    listing current top-level windows. Ambiguous title fragments also refuse with candidates.
-  - `PATTERN_UNSUPPORTED` (`-32043`): `invoke` found no InvokePattern or `setValue` found no
-    ValuePattern. Never replaced silently by click or keystrokes — choose `click(id)` or type explicitly.
+    `data["candidates"]` lists matching controls in the window now. Pick explicitly.
+  - `FOREGROUND_REQUIRED` (`-32045`): the background route refused or failed (PostMessage
+    failure, UWP keyboard, unreliable modifier chord) and it was **not** replaced by
+    foreground input; the `hint` says when to pass `use_system_input=True`.
+  - `WINDOW_CHANGED` / `WINDOW_OBSCURED` / `SCREENSHOT_REQUIRED` / `SESSION_LOCKED` /
+    `PASTE_NOT_CONSUMED` as named above; every refusal's `str(e)` starts with the name.
 
 ## Durable element ids
 
@@ -98,10 +148,10 @@ Four levels keep the trained dsh numbers (least disruptive first):
 
 | Level | Meaning | Methods in this increment |
 |---|---|---|
-| 4 | No interruption: no focus change, no system mouse/keyboard | `invoke`, `setValue` |
-| 3 | Background window restore without taking focus | (not exposed yet) |
-| 2 | Foreground focus (takes focus from current window) | `focus` (`click(id)` also focuses its window first) |
-| 1 | System mouse or keyboard input | `click` (system mouse), `type_text`, `key` |
+| 4 | No interruption: no focus change, no system mouse/keyboard | `invoke`, `setValue`, and background routes of `click` / `key` / `type_text` / `paste` / `drag` / `scroll` (default) |
+| 3 | Background window restore without taking focus (requested) | `show` (`SW_SHOWNOACTIVATE`; measured `foregroundChanged` returned) |
+| 2 | Foreground focus (takes focus from current window) | `focus` |
+| 1 | System mouse or keyboard input | `click`/`type_text`/`key`/`paste`/`drag`/`scroll` with `use_system_input=True` (explicit) |
 
 The daemon samples physical user activity with `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hooks and only
 records ticks of **non-injected** events, so its own `SendInput`/`mouse_event` never masquerades as
@@ -145,14 +195,21 @@ Linux they keep delegating to the local `cu` backend (`cu.py` CLI is unchanged).
 
 | Function | Result |
 |---|---|
-| `doctor()` | dict `{"ok", "checks", "policy", "daemonPid"}` (starts daemon on Windows if not running) |
+| `doctor()` | dict `{"ok", "checks", "session", "policy", "daemonPid"}` (starts daemon on Windows if not running) |
 | `status()` | registry facts + retained daemon state + lease; never spawns a daemon |
+| `capabilities()` | method/level/error tables, coordinate spaces, background and system input notes |
 | `windows()` | list of window dicts (`hwnd`, `id` string, `pid`, `title`, `x`, `y`, `w`, `h`, `foreground`) |
 | `shot(window=None, scale=1.0, out_path=None)` | PNG path string; daemon result also carries `coordinateSpace: "screenshot-pixels"`, `src`, `imageRef` |
-| `tree(window=None, depth=5, limit=150)` | nested node list with durable `id`s |
-| `click(x=None, y=None, ..., id=None, coordinate_space="screen")` | result dict; module default is legacy screen pixels, pass `coordinate_space="screenshot-pixels"` for shot pixels |
+| `tree(window=None, depth=5, limit=150)` | nested node list with durable `id`s and `snapshotId` |
+| `show_diff(window=None)` | tree diff since the previous `tree()` read of that window |
+| `click(x=None, y=None, ..., id=None, coordinate_space="screen", relative=False, use_system_input=False)` | result dict with `route`, `level`, `foregroundUnchanged`, `diff` |
 | `invoke(id)` / `set_value(id, text)` | level 4 result dict (`setValue` alias also present) |
-| `type_text(text, window=None)` / `key(combo, window=None)` / `focus(window)` | result dicts |
+| `type_text(text, window=None, id=None, use_system_input=False)` | background WM_CHAR or UIA ValuePattern append by default |
+| `key(combo=None, window=None, id=None, modifiers=None, use_system_input=False)` | background single keys; chords need `use_system_input=True` |
+| `paste(text, window=None, id=None, use_system_input=False)` | clipboard + background paste, verified (`PASTE_NOT_CONSUMED` otherwise) |
+| `drag(from_x, from_y, to_x, to_y, window=None, relative=False, use_system_input=False, hold_ms=None, steps=None)` | background drag sequence |
+| `scroll(delta_lines_y=0, delta_lines_x=0, window=None, x=None, y=None, relative=False, use_system_input=False)` | `WM_MOUSEWHEEL`/`WM_MOUSEHWHEEL` posting |
+| `show(window)` / `focus(window)` | level 3 / level 2 window operations |
 | `close()` / `stop()` | terminate the daemon (waits for exact process exit); returns `{"state": "stopped", "closedPid": ...}` |
 
 `window` accepts an `hwnd` int/numeric string, or a unique case-insensitive title fragment.
@@ -172,6 +229,9 @@ or foreign trees by design).
 - In `Window.click(x, y)` / `Desktop.click(x, y)` (`coordinate_space="screenshot-pixels"`), the daemon
   applies that mapping for you from the latest `shot` of that window. Calling it before any `shot`
   of that window refuses with `SCREENSHOT_REQUIRED` rather than guessing an origin.
+- `relative=True` maps integer thousandths 0..999 of the window client width/height to a screen
+  point (returned as `point.screen`); no screenshot is needed and ranges outside 0..999 are
+  rejected with a parameter error. This is the dsh `relative` vocabulary kept verbatim.
 
 ## Security boundaries — this is the user's real desktop, not a sandbox
 
@@ -190,8 +250,9 @@ or foreign trees by design).
 - **A virtual desktop is not isolation.** Multiple virtual desktops in one login session share the
   same input queue, foreground state, and input hooks; switching to one changes what is on the user's
   screen. Real isolation requires no window, or a separate login session/machine.
-- `type_text`/`key`/`click` verify `GetForegroundWindow()` really moved when targeting a window and
-  refuse if focus did not move, so keystrokes never silently land in whatever the user is looking at.
+- `type_text`/`key`/`click` on the **system-input route** verify `GetForegroundWindow()` really moved when
+  targeting a window and refuse if focus did not move, so keystrokes never silently land in whatever
+  the user is looking at. Background routes never change focus at all and report `foregroundUnchanged`.
 
 ## Known UIA/backend pitfalls (do not reintroduce)
 
@@ -204,3 +265,5 @@ or foreign trees by design).
 | UIA window-open/close callbacks arrive duplicated or before HWND teardown | `WindowClosed` fires per descendant and `TreeScope_Subtree` includes children | UIA events only trigger coalesced top-level window reconciliation; broadcasts are exact window-set diffs |
 | Hook callbacks crash on 64-bit `LPARAM` | ctypes defaults to 32-bit `c_int` without `argtypes` | `CallNextHookEx`, `PostMessageW`, `SetWindowsHookExW` all declare `argtypes`/`restype` explicitly |
 | DWM ghost windows (`Windows 输入体验`, other virtual desktops) | UWP cloaked windows appear in `EnumWindows` | `list_windows` filters `DWMWA_CLOAKED` and invisible/untitled windows |
+| Background paste into WinForms TextBox clears text | raw `WM_PASTE` is not the WinForms paste path | `send_paste_message` picks `WM_CHAR 0x16` for WinForms EDIT classes, raw `WM_PASTE` for native Edit/RichEdit, and the daemon verifies consumption (`PASTE_NOT_CONSUMED`) |
+| Posted modifier chords can insert the bare key | posted messages do not update keyboard-state snapshots | background key route refuses chords with `FOREGROUND_REQUIRED`; chords need `use_system_input=True` |
