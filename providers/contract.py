@@ -472,7 +472,7 @@ def window_of(name, remaining, capacity=None, resets_at=None):
     if not isinstance(name, str) or name == "" or not is_finite(remaining):
         return None
     entry = {"name": name, "remaining": as_output(remaining)}
-    if is_finite(capacity) and capacity > 0:
+    if isinstance(capacity, (int, float)) and is_finite(capacity) and capacity > 0:
         entry["capacity"] = as_output(capacity)
     if isinstance(resets_at, str) and resets_at:
         entry["resets_at"] = resets_at

@@ -32,6 +32,8 @@ import contract  # noqa: E402  (the path line above has to come first)
 
 def load(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(HERE, f"{name}.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load provider module spec: {name}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
