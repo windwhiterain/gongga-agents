@@ -35,6 +35,12 @@ import os
 import sys
 import threading
 
+#: The device framework sits at the community root (this package's parent's parent).
+#: Put it on sys.path so the facade resolves gongga_device under the PTC skill roots.
+_COMMUNITY_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+if _COMMUNITY_ROOT not in sys.path:
+    sys.path.insert(0, _COMMUNITY_ROOT)
+
 from gongga_device.client import SyncDeviceClient
 from gongga_device.errors import DaemonExited, DeviceError
 from gongga_device.manager import submit_close
