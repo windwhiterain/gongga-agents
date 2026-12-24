@@ -13,9 +13,10 @@ gongga-agents/
   providers/       # 额度查询脚本（quota_query.script 引用）与分时价格计算（price.py）
   language-servers.toml # 语言 → 候选 language server（按顺序）→ 启动命令
   gongga_lsp/      # 独立 LSP daemon、客户端、CLI 与 IDE stdio proxy
+  gongga_device/   # 资源无关的独立设备 daemon、租约、客户端与 CLI
   skills/          # model_pool、lsp 等技能（`~/.agents/skills/*` 指向这里）
   scripts/         # publish.sh：把主检出里还没提交的改动做成一次公开提交
-  pyproject.toml   # 安装 gongga_lsp 与 gongga-lsp 命令
+  pyproject.toml   # 安装 gongga_lsp / gongga_device 与对应 CLI 命令
 ```
 
 ## Standalone LSP daemon
@@ -52,6 +53,41 @@ The community `language-servers.toml` remains the single public server registry.
 `$XDG_CACHE_HOME/gongga/lsp` (or `~/.cache/gongga/lsp`) on Unix; each record is keyed
 by the canonical project root and language and includes a loopback endpoint and
 per-daemon token.
+
+## Standalone device daemon
+
+The `gongga_device` Python package is the resource-agnostic counterpart of
+`gongga_lsp` for machine-level devices (a desktop, a browser). One detached
+daemon per device identity owns the native connection through a `ResourceAdapter`,
+multiplexes any harness's clients over token-checked loopback JSON-lines, serves
+retained state to late-attaching clients, and broadcasts subscribed events. A
+daemon has no idle timeout and survives harness, session, and channel restarts.
+
+The daemon issues the cross-harness write lease (`lease.py`): one client at a
+time may run adapter methods where `requires_lease` is true, readers run freely,
+and a refused acquisition returns the current holder fact. A lease is bound to
+its owner connection and is released on explicit release or holder disconnect.
+
+Adapters implement `ResourceAdapter` (`adapter.py`) and are named by an explicit
+`module:attribute` path (or a builtin name such as `counter`); there is no silent
+fallback adapter. Records live outside any checkout in
+`%LOCALAPPDATA%/gongga/devices/<sha256-of-device>/` on Windows and
+`$XDG_CACHE_HOME/gongga/devices` (or `~/.cache/gongga/devices`) on Unix;
+`GONGGA_DEVICE_REGISTRY_DIR` overrides that root.
+
+```text
+gongga-device create --device <id> --adapter <module:attribute> [--wait-ready]
+gongga-device wait-ready --device <id>
+gongga-device attach --device <id>
+gongga-device lease --device <id> acquire|release [--metadata JSON] [--token T]
+gongga-device request --device <id> <method> [params-json] [--lease-token T]
+gongga-device subscribe --device <id> [event ...]
+gongga-device close --device <id> [--wait-closed] [--force]
+gongga-device wait-closed --device <id>
+```
+
+Other harnesses can import `gongga_device.SyncDeviceClient` or
+`gongga_device.AsyncDeviceClient` instead of invoking the CLI.
 
 ### 技能是 Python 包
 

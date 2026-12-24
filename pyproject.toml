@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gongga-lsp"
 version = "0.1.0"
-description = "Standalone shared language-server daemon for Gongga agents and IDEs"
+description = "Standalone shared language-server and device daemons for Gongga agents and IDEs"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
 gongga-lsp = "gongga_lsp.cli:main"
+gongga-device = "gongga_device.cli:main"
 
 [tool.setuptools]
-packages = ["gongga_lsp"]
+packages = ["gongga_lsp", "gongga_device"]
