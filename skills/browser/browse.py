@@ -125,7 +125,7 @@ def mode():
         return "own"
 
 
-async def connect(pw, number=None):
+async def connect(pw, number=None, attached=None):
     """The browser, or a message that says which step failed.
 
     # Invariant
@@ -140,6 +140,7 @@ async def connect(pw, number=None):
     number = number or port()
     if number is None:
         raise SystemExit("no browser recorded; run 'start' or 'attach' first")
+    attached_mode = (mode() == "attached") if attached is None else attached
     failure = None
     for endpoint in (
         "http://127.0.0.1:%d" % number,
@@ -154,7 +155,7 @@ async def connect(pw, number=None):
             '; tick "Allow remote debugging for this browser instance" at '
             "edge://inspect/#remote-debugging and answer Allow on the prompt"
         )
-        if mode() == "attached"
+        if attached_mode
         else ("; run 'start'")
     )
     raise SystemExit(

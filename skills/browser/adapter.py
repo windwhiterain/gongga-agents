@@ -17,6 +17,7 @@ from . import browse
 LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 BROWSE_SCRIPT = os.path.join(HERE, "browse.py")
+DEFAULT_ATTACH_PORT = 9222
 
 WRITE_METHODS = frozenset({"open", "goto", "click", "type", "press", "seed"})
 READ_METHODS = frozenset(
@@ -98,6 +99,8 @@ def _ensure_playwright_site():
 class BrowserAdapter(ResourceAdapter):
     """Owns one resident own-mode browser and emits its CDP events."""
 
+    MODE = "own"
+
     def __init__(self):
         self.emit = None
         self.port = None
@@ -122,23 +125,30 @@ class BrowserAdapter(ResourceAdapter):
             raise DeviceError(
                 "recorded browser is attached, not owned by this skill", -32040
             )
+        await self._start_playwright()
+        await self._open_cdp(port, attached=False)
+
+    async def _start_playwright(self):
         await asyncio.to_thread(_ensure_playwright_site)
         from playwright.async_api import async_playwright
 
         self.pw = await async_playwright().start()
+
+    async def _open_cdp(self, port, attached):
         try:
-            self.browser = await browse.connect(self.pw, port)
+            browser = await browse.connect(self.pw, port, attached=attached)
         except SystemExit as exc:
             raise DeviceError(str(exc), -32040) from None
         self.port = port
-        self.browser_session = await self.browser.new_browser_cdp_session()
+        self.browser = browser
+        self.browser_session = await browser.new_browser_cdp_session()
         await self.browser_session.send(
             "Target.setDiscoverTargets", {"discover": True}
         )
         self.browser_session.on(
             "Target.targetDestroyed", self._target_destroyed_callback()
         )
-        for context in self.browser.contexts:
+        for context in browser.contexts:
             context.on(
                 "page",
                 lambda page: self._schedule(self._watch_page(page)),
@@ -247,7 +257,7 @@ class BrowserAdapter(ResourceAdapter):
                     "title": self.titles.get(target_id, ""),
                 }
             )
-        return {"tabs": tabs, "port": self.port, "mode": "own"}
+        return {"tabs": tabs, "port": self.port, "mode": self.MODE}
 
     def requires_lease(self, method, params):
         if method in WRITE_METHODS:
@@ -280,10 +290,7 @@ class BrowserAdapter(ResourceAdapter):
         except Exception as exc:
             raise DeviceError(browse.first_line(exc), -32040) from exc
 
-    async def close(self):
-        if self._closed:
-            return
-        self._closed = True
+    async def _disconnect_cdp(self):
         for task in list(self._tasks):
             task.cancel()
         if self._tasks:
@@ -292,6 +299,9 @@ class BrowserAdapter(ResourceAdapter):
             await self._detach_quietly(session)
         self.sessions.clear()
         self.pages.clear()
+        self.titles.clear()
+        self._page_ids.clear()
+        self._watching.clear()
         if self.browser_session is not None:
             await self._detach_quietly(self.browser_session)
             self.browser_session = None
@@ -299,11 +309,51 @@ class BrowserAdapter(ResourceAdapter):
             with contextlib.suppress(Exception):
                 await self.browser.close()
             self.browser = None
+
+    async def _shutdown_connection(self):
+        await self._disconnect_cdp()
         if self.pw is not None:
             with contextlib.suppress(Exception):
                 await self.pw.stop()
             self.pw = None
+
+    async def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        await self._shutdown_connection()
         try:
             await asyncio.to_thread(_lifecycle_text, "stop")
         except Exception:
             LOGGER.exception("failed to stop the owned browser on adapter close")
+
+
+class AttachedBrowserAdapter(BrowserAdapter):
+    """Drives an already-running user browser; never starts, stops, or closes it."""
+
+    MODE = "attached"
+
+    async def start(self, emit):
+        self.emit = emit
+        await self._start_playwright()
+
+    async def create(self, params):
+        params = params or {}
+        port = int(params.get("port") or DEFAULT_ATTACH_PORT)
+        if self.browser is None or self.port != port:
+            if self.browser is not None:
+                await self._disconnect_cdp()
+            await self._open_cdp(port, attached=True)
+        return self.snapshot()
+
+    async def handle(self, method, params, context):
+        if self.browser is None:
+            port = (params or {}).get("port") or DEFAULT_ATTACH_PORT
+            await self.create({"port": port})
+        return await super().handle(method, params, context)
+
+    async def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        await self._shutdown_connection()

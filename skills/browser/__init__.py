@@ -3,6 +3,7 @@
     import browser
 
     b = browser.start()             # our own Edge, driven by the browser:own device daemon
+    # b = browser.attach()          # the user's browser, via the browser:attached daemon
     t = b.open("https://example.com")
     t.text()                        # the page's visible text, a str
     t.snapshot()                    # accessibility tree with ref ids on interactive nodes
@@ -45,6 +46,9 @@ HOME_DIR = os.environ.get(
 )
 DEVICE = "browser:own"
 ADAPTER_SPEC = "skills.browser.adapter:BrowserAdapter"
+ATTACHED_DEVICE = "browser:attached"
+ATTACHED_ADAPTER_SPEC = "skills.browser.adapter:AttachedBrowserAdapter"
+DEFAULT_ATTACH_PORT = 9222
 
 WRITE_METHODS = frozenset({"open", "goto", "click", "type", "press", "seed"})
 
@@ -115,35 +119,62 @@ def start():
 
 
 def attach(port=None):
-    """Attach to the user's running browser (not wired to the device daemon yet)."""
-    raise Refused(
-        "attach mode is not wired to the browser device daemon yet; "
-        "browser.start() drives this skill's own browser"
-    )
+    """Attach to the user's running browser (default port 9222) via browser:attached.
+
+    Only a person can tick edge://inspect/#remote-debugging and answer Allow;
+    this adapter neither enables that switch nor dismisses browser prompts.
+    """
+    number = DEFAULT_ATTACH_PORT if port is None else int(port)
+    browser = Browser(port=number, mode="attached")
+    client = browser._ensure_client()
+    try:
+        created = client.create({"port": number})
+    except DeviceError as exc:
+        browser.disconnect()
+        raise _refused_from(exc) from None
+    state = created.get("state") or {}
+    browser.port = state.get("port") or number
+    browser._request_raw("attach", attach=True)
+    return browser
 
 
-def status():
-    """Whether the browser:own daemon is up, its browser port, and daemon facts."""
-    paths = paths_for(DEVICE)
+def _daemon_status(device):
+    paths = paths_for(device)
     record = read_record(paths)
     live = record_live(record)
     up = bool(live and record.get("state") == "ready")
-    port = None
+    state = {}
     if up:
         try:
             with SyncDeviceClient.open(
-                DEVICE, create=False, client_label="browser-status"
+                device, create=False, client_label="browser-status"
             ) as client:
                 state = client.attach().get("state") or {}
-                port = state.get("port")
         except DeviceError:
-            port = None
+            up = False
     return {
         "up": up,
-        "port": port,
-        "mode": "own" if up else None,
-        "device": DEVICE,
+        "port": state.get("port"),
+        "mode": state.get("mode") if up else None,
+        "device": device,
         "daemon": public_record(record) if live else None,
+    }
+
+
+def status():
+    """Whether the own and/or attached daemons are up, their ports, and modes."""
+    own_info = _daemon_status(DEVICE)
+    attached_info = _daemon_status(ATTACHED_DEVICE)
+    primary = own_info if own_info["up"] else attached_info
+    up = own_info["up"] or attached_info["up"]
+    return {
+        "up": up,
+        "port": primary["port"] if up else None,
+        "mode": primary["mode"] if up else None,
+        "device": primary["device"],
+        "daemon": primary["daemon"],
+        "own": own_info,
+        "attached": attached_info,
     }
 
 
@@ -152,29 +183,38 @@ def doctor():
     return _lifecycle("doctor")
 
 
+def _close_daemon(device):
+    record = submit_close(device)
+    if record.get("state") == "stopping":
+        _await(wait_closed(device))
+
+
 def stop():
-    """Close the device daemon (stopping its owned browser) and clean up."""
+    """Stop the own daemon+browser; attached daemons only disconnect CDP."""
     try:
-        record = submit_close(DEVICE)
-        if record.get("state") == "stopping":
-            _await(wait_closed(DEVICE))
+        _close_daemon(DEVICE)
+        _close_daemon(ATTACHED_DEVICE)
     except DeviceError as exc:
         raise _refused_from(exc) from None
     _lifecycle("stop")
-    return "browser device daemon and its owned browser stopped"
+    return "owned browser stopped; attached connections released, attached browsers left running"
 
 
 def close(profile=None):
-    """Close the device daemon and the browser it started."""
+    """Stop our own browser; for attached browsers only release connections."""
     return stop()
 
 
 class Browser:
-    """A browser client connection to the browser:own device daemon."""
+    """A browser client connection to an own or attached device daemon."""
 
     def __init__(self, port=None, mode="own"):
         self.port = port
         self.mode = mode
+        self.device = ATTACHED_DEVICE if mode == "attached" else DEVICE
+        self._adapter_spec = (
+            ATTACHED_ADAPTER_SPEC if mode == "attached" else ADAPTER_SPEC
+        )
         self._client = None
         self._lease_token = None
 
@@ -185,9 +225,13 @@ class Browser:
         if self._client is None:
             try:
                 client = SyncDeviceClient.open(
-                    DEVICE,
-                    adapter=ADAPTER_SPEC,
-                    client_label="browser-facade",
+                    self.device,
+                    adapter=self._adapter_spec,
+                    client_label=(
+                        "browser-facade-attached"
+                        if self.mode == "attached"
+                        else "browser-facade"
+                    ),
                     create=True,
                 )
             except DeviceError as exc:
@@ -284,12 +328,14 @@ class Browser:
         return self._write("seed", {"source": source})["count"]
 
     def stop(self):
-        """Stop the device daemon and the browser it started."""
+        """Own mode: stop daemon+browser. Attached mode: only release this connection."""
         self.disconnect()
+        if self.mode == "attached":
+            return "released attached browser connection; browser keeps running"
         return stop()
 
     def close(self, profile=None):
-        """Close the device daemon and the browser it started."""
+        """Own mode: close daemon+browser. Attached mode: only release connection."""
         return self.stop()
 
 
