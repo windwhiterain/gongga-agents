@@ -28,6 +28,7 @@ test = 0.0
 
 # Flash: search, exploration, investigation, and implementation.
 "deepseek-flash" = 1.0
+"qwen-token-plan/deepseek-v4.1-flash-1214" = 1.0
 "k3.2-flash" = 1.0
 "step-5" = 1.0
 

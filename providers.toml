@@ -4,7 +4,7 @@
 # 三张表现已覆盖全部 provider：`[[model]]` 是模型事实（只写一次），`[[route]]` 是接入面，
 # `[[serving]]` 说哪条 route 卖哪个模型。`[[provider]]` 那种内联旧形状仍然能读，见 README「三种表」。
 schema = 1
-updated = "2026-12-22"
+updated = "2026-12-24"
 timezone = "Asia/Shanghai"
 
 # ---------------------------------------------------------------------------
@@ -1410,7 +1410,7 @@ docs = "https://help.aliyun.com/zh/model-studio/codex"
 catalog = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models"
 catalog_verified = "2026-12-22 本机套餐 key 实测新官方域名 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models 返回 25 个；旧 qianwenaiapi 域名同时实测也返回 25 个。目录含 qwen4-max 正式版、qwen3.8-max / -flash、qwen3.7-*、qwen3.6-flash、auto、decision-model-preview、glm-5.2 / glm-5.3、deepseek-v4-flash / -pro / -v4.1-flash / -v4.1-flash-1017，以及图像和音频的几个"
 retrieved = "2026-11-17"
-note = "官方现行 Token Plan 域名是 token-plan.cn-beijing.maas.aliyuncs.com；旧 token-plan.maas.qianwenaiapi.com 仍可用，但新文档统一使用新域名。套餐 key 与 DashScope 按量 key 是两份凭据。套餐目录里混着 glm-5.2 / glm-5.3（智谱）和 deepseek-v4*（DeepSeek）—— 那是三方经百炼路由，不是阿里的模型，一条都不收；deepseek 的忙闲价格也不替它们算。qwen4-max 目前只在 Token Plan 上卖：2026-11-17 本机 DashScope 按量 key 的目录（182 个）里没有 qwen4-max；官方说正式版也开放按量 API，但走的是 qwencloudapi.com 的新区域端点，不是这条 route 的 dashscope.aliyuncs.com，故按量面暂不收。"
+note = "官方现行 Token Plan 域名是 token-plan.cn-beijing.maas.aliyuncs.com；旧 token-plan.maas.qianwenaiapi.com 仍可用，但新文档统一使用新域名。套餐 key 与 DashScope 按量 key 是两份凭据。The catalog mixes GLM and DeepSeek models, which are third-party models routed through Bailian rather than Alibaba first-party models; on 2026-12-24, only the exact deepseek-v4.1-flash-1214 snapshot was added as a Token Plan serving. The undated deepseek-v4.1-flash alias currently points to 1214, but this roster records exact dated snapshots, so that alias and all other third-party models remain excluded. Its CNY time-of-use bands are list-price comparisons; Token Plan Credits follow the separate night coefficient in the route plan metadata. qwen4-max 目前只在 Token Plan 上卖：2026-11-17 本机 DashScope 按量 key 的目录（182 个）里没有 qwen4-max；官方说正式版也开放按量 API，但走的是 qwencloudapi.com 的新区域端点，不是这条 route 的 dashscope.aliyuncs.com，故按量面暂不收。"
 
 # 缓存保留时间：两种缓存两套规则，别混成一个数。
 cache_ttl = "显式缓存 5 分钟、命中即重置；隐式缓存无固定有效期，系统定期清理长时间未使用的"
@@ -1618,6 +1618,41 @@ cache_write = 1.25
 cache_read_explicit = 0.10
 source = "https://platform.qianwenai.com/docs/developer-guides/getting-started/model-prices"
 retrieved = "2026-10-22"
+
+[[serving]]
+route = "qwen-token-plan"
+model = "deepseek-flash"
+wire_id = "deepseek-v4.1-flash-1214"
+name = "DeepSeek V4.1-Flash-1214"
+max_output = 393216
+# layers.py exposes this route under wire_id, so preference.toml must name the full key.
+
+[serving.price]
+currency = "CNY"
+unit = "per_1m_tokens"
+input = 2.00
+output = 8.00
+cache_read = 0.04
+source = "https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash"
+retrieved = "2026-12-24"
+note = "Base price is the peak workday rate. Token Plan deducts Credits rather than this CNY list price; the plan's own night coefficient is recorded on the route."
+
+[[serving.price.band]]
+id = "peak"
+hours = [{ start = "09:00", end = "12:00" }, { start = "14:00", end = "18:00" }]
+days = ["workday"]
+note = "Peak applies only to ordinary Monday-Friday workdays 09:00-12:00 and 14:00-18:00 UTC+8, excluding PRC statutory holidays; ordinary weekends and officially designated makeup-work weekends are off-peak. The base price is this band."
+source = "https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash"
+retrieved = "2026-12-24"
+
+[[serving.price.band]]
+id = "offpeak"
+input = 1.00
+output = 4.00
+cache_read = 0.02
+note = "Catch-all for every time outside the peak windows, including weekday midday and nights, ordinary weekends, makeup-work weekends, rest days, and PRC statutory holidays."
+source = "https://help.aliyun.com/zh/model-studio/deepseek-v4-1-flash"
+retrieved = "2026-12-24"
 
 [[serving]]
 route = "qwen-dashscope"
