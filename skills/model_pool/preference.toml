@@ -21,30 +21,15 @@ sota = 0.05
 test = 0.0
 
 [model]
-# DeepSeek V4.1 Flash
-"deepseek-official/deepseek-flash" = 1.0
-# MiniMax M3.1 Flash
-"minimax-cn/MiniMax-M3.1-Flash" = 1.0
-# MiniMax M4（2026-12-03 旗舰，pro 档：硬实现 / review）
-"minimax-cn/MiniMax-M4" = 1.0
-# Kimi K3.1 Pro
-"kimi-coding/k3.1-pro" = 1.0
-# Qwen 3.8 Max（Token Plan 与 DashScope 是同一模型的两条路，两个都开）
-"qwen-token-plan/qwen3.8-max" = 1.0
-"qwen-dashscope/qwen3.8-max" = 1.0
-# Qwen 3.8 Flash
-"qwen-token-plan/qwen3.8-flash" = 1.0
-"qwen-dashscope/qwen3.8-flash" = 1.0
-# 腾讯混元 Hy4（正式版）
-"tencent-tokenhub/hy4" = 1.0
-# 腾讯混元 Hy4 Preview
-"tencent-tokenhub/hy4-preview" = 1.0
-# Kimi K2.8 Preview：API id 是 `kimi-for-coding`（2026-09-11 官方原地升级，id 不变）
-"kimi-coding/kimi-for-coding" = 1.0
-# 智谱 GLM（2026-11-29 本机配了 Coding Plan key）
-"zhipu/glm-5.4" = 1.0
-"zhipu/glm-5.3" = 1.0
-"zhipu/glm-5.3-flash" = 1.0
-# 字节 Doubao Seed（同上）
-"bytedance-ark/doubao-seed-evolving" = 1.0
-"bytedance-ark/doubao-seed-2-1-lite-260915" = 1.0
+# Sota: planning and core review.
+"qwen4-max" = 1.0
+"k3.1-pro" = 1.0
+"MiniMax-M4" = 1.0
+
+# Flash: search, exploration, investigation, and implementation.
+"deepseek-flash" = 1.0
+"k3.2-flash" = 1.0
+"step-5" = 1.0
+
+# No pro route is enabled. Keep `[tier].pro` positive: a zero tier weight makes
+# an explicit `--tier pro` reach unlisted models instead of blocking the tier.

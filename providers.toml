@@ -763,7 +763,7 @@ note = "官方公布的开放平台计划价；截至 2026-12-22 API 尚未开�
 [[model]]
 id = "step-5"
 name = "Step 5"
-tier = "pro"
+tier = "flash"
 context = 1000000
 max_output = 64000
 modalities = ["image", "video"]
