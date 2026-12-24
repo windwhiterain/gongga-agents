@@ -10,7 +10,7 @@ import signal
 import sys
 from dataclasses import dataclass, field
 
-from .adapter import AdapterContext, load_adapter
+from .adapter import AdapterContext, ResourceAdapter, load_adapter
 from .errors import DeviceError, ProtocolError
 from .lease import LeaseManager
 from .protocol import PROTOCOL_VERSION, JsonLineReader, json_line, parse_json_line
@@ -53,7 +53,7 @@ class Daemon:
         self.operation_lock = asyncio.Lock()
         self.shutdown_event = asyncio.Event()
         self.listener = None
-        self.adapter = None
+        self.adapter: ResourceAdapter | None = None
         self._next_client_id = 0
 
     @property
@@ -247,9 +247,9 @@ class Daemon:
         if kind == "create":
             try:
                 params = self._object_params(message.get("params"))
-                self._require_ready()
+                adapter = self._require_ready()
                 async with self.operation_lock:
-                    state = await self.adapter.create(params)
+                    state = await adapter.create(params)
                 await self._reply(
                     client,
                     message_id,
@@ -263,13 +263,13 @@ class Daemon:
                 await self._reply(client, message_id, error=error.as_dict())
         elif kind == "attach":
             try:
-                self._require_ready()
+                adapter = self._require_ready()
                 await self._reply(
                     client,
                     message_id,
                     {
                         "device": self.device,
-                        "state": self.adapter.snapshot(),
+                        "state": adapter.snapshot(),
                         "lease": self.lease_manager.view(),
                     },
                 )
@@ -318,9 +318,10 @@ class Daemon:
             raise ProtocolError("params must be a JSON object", -32602)
         return params
 
-    def _require_ready(self):
+    def _require_ready(self) -> ResourceAdapter:
         if self.adapter is None or self.state != "ready":
             raise DeviceError("the device resource is not ready", NOT_READY)
+        return self.adapter
 
     async def _lease_message(self, client, message, message_id):
         action = message.get("action")
@@ -382,12 +383,12 @@ class Daemon:
 
     async def _run_request(self, client, request_id, method, params, lease_token):
         try:
-            self._require_ready()
+            adapter = self._require_ready()
             async with self.operation_lock:
                 resolved_token = lease_token or self.lease_manager.token_of(
                     client.client_id
                 )
-                if self.adapter.requires_lease(method, params):
+                if adapter.requires_lease(method, params):
                     if not self.lease_manager.valid_for(
                         client.client_id, resolved_token
                     ):
@@ -407,7 +408,7 @@ class Daemon:
                     lease_token=resolved_token,
                     lease=self.lease_manager.view(),
                 )
-                result = await self.adapter.handle(method, params, context)
+                result = await adapter.handle(method, params, context)
             await self._reply(client, request_id, result=result)
         except DeviceError as error:
             await self._reply(client, request_id, error=error.as_dict())

@@ -353,33 +353,35 @@ class SyncLSPClient:
     """A blocking facade over one asynchronous connection and its reader task."""
 
     def __init__(self):
-        self._loop = None
-        self._thread = None
-        self._client = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._client: AsyncLSPClient | None = None
 
     @classmethod
     def open(cls, *args, **kwargs):
         client = cls()
-        client._loop = asyncio.new_event_loop()
+        loop = asyncio.new_event_loop()
+        client._loop = loop
         started = threading.Event()
 
         def run():
-            asyncio.set_event_loop(client._loop)
+            asyncio.set_event_loop(loop)
             started.set()
-            client._loop.run_forever()
+            loop.run_forever()
 
-        client._thread = threading.Thread(target=run, daemon=True)
-        client._thread.start()
+        thread = threading.Thread(target=run, daemon=True)
+        client._thread = thread
+        thread.start()
         started.wait()
         future = asyncio.run_coroutine_threadsafe(
-            AsyncLSPClient.open(*args, **kwargs), client._loop
+            AsyncLSPClient.open(*args, **kwargs), loop
         )
         try:
             client._client = future.result()
         except Exception:
-            client._loop.call_soon_threadsafe(client._loop.stop)
-            client._thread.join()
-            client._loop.close()
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join()
+            loop.close()
             raise
         return client
 
@@ -400,42 +402,53 @@ class SyncLSPClient:
     def location(self):
         return self._client.location if self._client is not None else None
 
+    def _require_client(self) -> AsyncLSPClient:
+        if self._client is None:
+            raise DaemonExited("the client is closed")
+        return self._client
+
     def request(self, method, params=None):
-        return self._call(self._client.request(method, params))
+        return self._call(self._require_client().request(method, params))
 
     def sync(self, uri, text, language_id=None):
-        return self._call(self._client.sync(uri, text, language_id))
+        return self._call(self._require_client().sync(uri, text, language_id))
 
     def notify(self, method, params=None):
-        return self._call(self._client.notify(method, params))
+        return self._call(self._require_client().notify(method, params))
 
     def subscribe(self, events):
-        return self._call(self._client.subscribe(events))
+        return self._call(self._require_client().subscribe(events))
 
     def diagnostics(self):
-        return self._call(self._client.diagnostics())
+        return self._call(self._require_client().diagnostics())
 
     def sync_file_uris(self, params):
-        return self._call(self._client.sync_file_uris(params))
+        return self._call(self._require_client().sync_file_uris(params))
 
     def rename(self, uri, line, new_name, *, at=None, column=None):
         return self._call(
-            self._client.rename(uri, line, new_name, at=at, column=column)
+            self._require_client().rename(
+                uri, line, new_name, at=at, column=column
+            )
         )
 
     def next_message(self):
-        return self._call(self._client.messages.get())
+        return self._call(self._require_client().messages.get())
 
     def close(self):
-        if self._client is None:
-            return
         client = self._client
+        if client is None:
+            return
+        loop = self._loop
+        thread = self._thread
+        if loop is None or thread is None:
+            raise LSPError("the client event loop is not running")
         self._client = None
         with contextlib.suppress(Exception):
-            asyncio.run_coroutine_threadsafe(client.close(), self._loop).result()
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join()
-        self._loop.close()
+            asyncio.run_coroutine_threadsafe(client.close(), loop).result()
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join()
+        loop.close()
         self._loop = None
         self._thread = None
 

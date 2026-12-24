@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import subprocess
+from typing import Any
 
 from .errors import LSPError, ProtocolError, ServerExited
 from .process import process_started_at
@@ -20,7 +21,7 @@ class LanguageServerProcess:
         self.on_notification = on_notification
         self.on_request = on_request
         self.on_exit = on_exit
-        self.process = None
+        self.process: asyncio.subprocess.Process | None = None
         self.pid = None
         self.process_started_at = None
         self.initialized = False
@@ -33,7 +34,7 @@ class LanguageServerProcess:
 
     async def start(self):
         self._log = open(self.log_path, "ab", buffering=0)
-        options = {}
+        options: dict[str, Any] = {}
         if os.name == "nt":
             options["creationflags"] = subprocess.CREATE_NO_WINDOW
         try:
@@ -89,11 +90,14 @@ class LanguageServerProcess:
         await self._write(message)
 
     async def _read_loop(self):
+        process = self.process
+        if process is None:
+            raise ServerExited("the language server is not running")
         exit_code = None
         try:
             while True:
                 try:
-                    message = await read_lsp_frame(self.process.stdout)
+                    message = await read_lsp_frame(process.stdout)
                 except (asyncio.IncompleteReadError, ProtocolError) as error:
                     if isinstance(error, ProtocolError):
                         LOGGER.warning("language server framing failure: %s", error)
@@ -129,12 +133,12 @@ class LanguageServerProcess:
                             "cannot forward a language-server notification"
                         )
         finally:
-            if self.process.returncode is None:
+            if process.returncode is None:
                 try:
-                    self.process.kill()
+                    process.kill()
                 except ProcessLookupError:
                     pass
-            exit_code = await self.process.wait()
+            exit_code = await process.wait()
             error = ServerExited(
                 f"the language server exited with code {exit_code}",
                 data={"exit": exit_code},

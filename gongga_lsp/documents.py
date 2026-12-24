@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import url2pathname
+from urllib.request import url2pathname  # ty: ignore[deprecated]  # Windows file-URI decoding retained
 
 from .errors import LSPError
 
@@ -14,7 +14,7 @@ def file_uri_to_path(uri):
     parsed = urlsplit(uri)
     if parsed.scheme != "file" or parsed.netloc not in {"", "localhost"}:
         raise LSPError(f"not a local file URI: {uri}", -32602)
-    decoded = url2pathname(parsed.path)
+    decoded = url2pathname(parsed.path)  # ty: ignore[deprecated]  # Windows file-URI decoding retained
     if (
         os.name == "nt"
         and len(decoded) > 2

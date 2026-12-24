@@ -69,7 +69,7 @@ class Daemon:
         self.diagnostics = {}
         self.document_lock = asyncio.Lock()
         self.shutdown_event = asyncio.Event()
-        self.server = None
+        self.server: LanguageServerProcess | None = None
         self.initializing = None
         self.capabilities = None
         self.listener = None
@@ -354,6 +354,9 @@ class Daemon:
             return await self._sync_document_locked(uri, language_id, text)
 
     async def _sync_document_locked(self, uri, language_id, text):
+        server = self.server
+        if server is None:
+            raise LSPError("the language server is not ready", NOT_READY)
         digest = hashlib.sha256(text.encode("utf-8")).digest()
         document = self.documents.get(uri)
         if document is not None and document.digest == digest:
@@ -363,7 +366,7 @@ class Daemon:
                 raise ProtocolError("a new document requires language_id", -32602)
             document = Document(text, digest, 1, language_id)
             self.documents[uri] = document
-            await self.server.notify(
+            await server.notify(
                 "textDocument/didOpen",
                 {
                     "textDocument": {
@@ -380,7 +383,7 @@ class Daemon:
         document.version += 1
         if language_id:
             document.language_id = language_id
-        await self.server.notify(
+        await server.notify(
             "textDocument/didChange",
             {
                 "textDocument": {"uri": uri, "version": document.version},
@@ -452,8 +455,11 @@ class Daemon:
             document = self.documents.get(uri)
             if document is None:
                 raise LSPError(f"document is not open: {uri}", -32602)
+            server = self.server
+            if server is None:
+                raise LSPError("the language server is not ready", NOT_READY)
             document.version += 1
-            await self.server.notify(
+            await server.notify(
                 "textDocument/didChange",
                 {
                     "textDocument": {"uri": uri, "version": document.version},

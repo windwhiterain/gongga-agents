@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 from .errors import DeviceError
 from .process import process_started_at, terminate_process
@@ -41,7 +42,7 @@ def _spawn(device, adapter, paths):
     existing = environment.get("PYTHONPATH")
     environment["PYTHONPATH"] = root + (os.pathsep + existing if existing else "")
     environment["PYTHONUNBUFFERED"] = "1"
-    options = {}
+    options: dict[str, Any] = {}
     if os.name == "nt":
         options["creationflags"] = (
             subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP

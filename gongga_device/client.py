@@ -318,33 +318,35 @@ class SyncDeviceClient:
     """A blocking facade over one asynchronous connection and its reader task."""
 
     def __init__(self):
-        self._loop = None
-        self._thread = None
-        self._client = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._client: AsyncDeviceClient | None = None
 
     @classmethod
     def open(cls, *args, **kwargs):
         client = cls()
-        client._loop = asyncio.new_event_loop()
+        loop = asyncio.new_event_loop()
+        client._loop = loop
         started = threading.Event()
 
         def run():
-            asyncio.set_event_loop(client._loop)
+            asyncio.set_event_loop(loop)
             started.set()
-            client._loop.run_forever()
+            loop.run_forever()
 
-        client._thread = threading.Thread(target=run, daemon=True)
-        client._thread.start()
+        thread = threading.Thread(target=run, daemon=True)
+        client._thread = thread
+        thread.start()
         started.wait()
         future = asyncio.run_coroutine_threadsafe(
-            AsyncDeviceClient.open(*args, **kwargs), client._loop
+            AsyncDeviceClient.open(*args, **kwargs), loop
         )
         try:
             client._client = future.result()
         except Exception:
-            client._loop.call_soon_threadsafe(client._loop.stop)
-            client._thread.join()
-            client._loop.close()
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join()
+            loop.close()
             raise
         return client
 
@@ -365,37 +367,48 @@ class SyncDeviceClient:
     def lease_token(self):
         return self._client.lease_token if self._client is not None else None
 
+    def _require_client(self) -> AsyncDeviceClient:
+        if self._client is None:
+            raise DaemonExited("the client is closed")
+        return self._client
+
     def create(self, params=None):
-        return self._call(self._client.create(params))
+        return self._call(self._require_client().create(params))
 
     def attach(self):
-        return self._call(self._client.attach())
+        return self._call(self._require_client().attach())
 
     def acquire_lease(self, metadata=None):
-        return self._call(self._client.acquire_lease(metadata))
+        return self._call(self._require_client().acquire_lease(metadata))
 
     def release_lease(self, token=None):
-        return self._call(self._client.release_lease(token))
+        return self._call(self._require_client().release_lease(token))
 
     def request(self, method, params=None, lease_token=None):
-        return self._call(self._client.request(method, params, lease_token))
+        return self._call(
+            self._require_client().request(method, params, lease_token)
+        )
 
     def subscribe(self, events):
-        return self._call(self._client.subscribe(events))
+        return self._call(self._require_client().subscribe(events))
 
     def next_event(self):
-        return self._call(self._client.next_event())
+        return self._call(self._require_client().next_event())
 
     def close(self):
-        if self._client is None:
-            return
         client = self._client
+        if client is None:
+            return
+        loop = self._loop
+        thread = self._thread
+        if loop is None or thread is None:
+            raise DeviceError("the client event loop is not running")
         self._client = None
         with contextlib.suppress(Exception):
-            asyncio.run_coroutine_threadsafe(client.close(), self._loop).result()
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join()
-        self._loop.close()
+            asyncio.run_coroutine_threadsafe(client.close(), loop).result()
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join()
+        loop.close()
         self._loop = None
         self._thread = None
 

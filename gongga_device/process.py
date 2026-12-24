@@ -146,7 +146,7 @@ def terminate_process(pid, started_at):
         return False
     except OSError:
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.kill(pid, getattr(signal, "SIGKILL"))
         except OSError:
             return False
     return True

@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from .config import locate_project
 from .errors import LSPError
@@ -49,7 +50,7 @@ def _spawn(location, paths):
         os.pathsep + existing if existing else ""
     )
     environment["PYTHONUNBUFFERED"] = "1"
-    options = {}
+    options: dict[str, Any] = {}
     if os.name == "nt":
         options["creationflags"] = (
             subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP

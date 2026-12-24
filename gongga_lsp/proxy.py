@@ -3,6 +3,8 @@
 import asyncio
 import sys
 import threading
+from io import BufferedReader
+from typing import cast
 
 from .client import AsyncLSPClient
 from .errors import LSPError
@@ -98,10 +100,12 @@ async def run_proxy(project, language, cwd=None):
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
 
+    stream = cast(BufferedReader, sys.stdin.buffer)
+
     def pump_stdin():
         try:
             while True:
-                chunk = sys.stdin.buffer.read1(65536)
+                chunk = stream.read1(65536)
                 if not chunk:
                     loop.call_soon_threadsafe(reader.feed_eof)
                     return
