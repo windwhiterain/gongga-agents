@@ -4,7 +4,7 @@
 #   "playwright==1.63.0",
 # ]
 # ///
-"""Drive the browser this skill started: one CDP connection, one action, one JSON answer.
+"""Drive the browser this skill started: shared async verbs plus a CLI wrapper.
 
     browse.py [--port P] [--target T] <verb> [...]
 
@@ -29,9 +29,14 @@ A tab is its CDP target id: `--target` acts on that tab and no other, and
 without it the newest tab is meant. The browser is not started here: `start`
 owns that, this connects to `--port` or the port start/attach recorded, and
 says so plainly when nothing answers.
+
+The `do_*` functions are the one implementation of each verb: both the CLI
+below and the device daemon's BrowserAdapter call them on a shared async
+playwright connection, so snapshot/ref behavior has a single source.
 """
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -120,7 +125,7 @@ def mode():
         return "own"
 
 
-def connect(pw, number=None):
+async def connect(pw, number=None):
     """The browser, or a message that says which step failed.
 
     # Invariant
@@ -141,7 +146,7 @@ def connect(pw, number=None):
         "ws://127.0.0.1:%d/devtools/browser" % number,
     ):
         try:
-            return pw.chromium.connect_over_cdp(endpoint)
+            return await pw.chromium.connect_over_cdp(endpoint)
         except Exception as exc:
             failure = exc
     hint = (
@@ -162,16 +167,16 @@ def all_pages(browser):
     return [page for context in browser.contexts for page in context.pages]
 
 
-def target_of(page):
+async def target_of(page):
     """The page's CDP target id: the handle a Tab holds across calls."""
-    session = page.context.new_cdp_session(page)
+    session = await page.context.new_cdp_session(page)
     try:
-        return session.send("Target.getTargetInfo")["targetInfo"]["targetId"]
+        return (await session.send("Target.getTargetInfo"))["targetInfo"]["targetId"]
     finally:
-        session.detach()
+        await session.detach()
 
 
-def locate(browser, target):
+async def locate(browser, target):
     """The page `target` names, or the newest tab when nothing is named.
 
     # Invariant
@@ -187,7 +192,7 @@ def locate(browser, target):
         return pages[-1]
     for page in pages:
         try:
-            if target_of(page) == target:
+            if await target_of(page) == target:
                 return page
         except Exception:
             continue
@@ -196,28 +201,32 @@ def locate(browser, target):
     )
 
 
-def describe(page, target=None):
-    return {"target": target or target_of(page), "url": page.url, "title": page.title()}
+async def describe(page, target=None):
+    return {
+        "target": target or await target_of(page),
+        "url": page.url,
+        "title": await page.title(),
+    }
 
 
 def is_ref(value):
     return value.startswith(REF_PREFIX)
 
 
-def document_epoch(session):
+async def document_epoch(session):
     """Contract: `performance.timeOrigin` is constant for one document, even across hash changes."""
     return float(
-        session.send(
+        (await session.send(
             "Runtime.evaluate",
             {
                 "expression": "performance.timeOrigin",
                 "returnByValue": True,
             },
-        )["result"]["value"]
+        ))["result"]["value"]
     )
 
 
-def ax_snapshot(session):
+async def ax_snapshot(session):
     """The non-ignored accessibility tree plus a flat index of named nodes.
 
     # Invariant
@@ -226,9 +235,9 @@ def ax_snapshot(session):
     node while its document lives and can repeat in the next document, so the
     document epoch is part of ref identity. Refs live in no process state.
     """
-    raw = session.send("Accessibility.getFullAXTree")["nodes"]
+    raw = (await session.send("Accessibility.getFullAXTree"))["nodes"]
     by_id = {node["nodeId"]: node for node in raw}
-    epoch = document_epoch(session)
+    epoch = await document_epoch(session)
     flat = []
 
     def children_entries(node, ancestors):
@@ -287,18 +296,18 @@ def ax_snapshot(session):
     return tree, flat
 
 
-def attach_boxes(session, tree):
+async def attach_boxes(session, tree):
     """Contract: every entry that has a ref gets a box in viewport CSS pixels."""
 
-    def apply(entries):
+    async def apply(entries):
         for entry in entries:
             ref = entry.get("ref")
             if ref:
                 try:
                     backend_id = int(ref.rsplit(":", 1)[1])
-                    quad = session.send(
+                    quad = (await session.send(
                         "DOM.getBoxModel", {"backendNodeId": backend_id}
-                    )["model"]["content"]
+                    ))["model"]["content"]
                     xs, ys = quad[0::2], quad[1::2]
                     entry["box"] = {
                         "x": min(xs),
@@ -309,9 +318,9 @@ def attach_boxes(session, tree):
                 except Exception:
                     # An element outside layout (display:none) has no box model.
                     pass
-            apply(entry.get("children", []))
+            await apply(entry.get("children", []))
 
-    apply(tree)
+    await apply(tree)
 
 
 def stale_ref_message(ref):
@@ -321,7 +330,7 @@ def stale_ref_message(ref):
     )
 
 
-def resolve_ref(session, ref):
+async def resolve_ref(session, ref):
     """The CDP objectId for `ref`, or a refusal telling the caller to snapshot again."""
     rest = ref[len(REF_PREFIX) :]
     epoch_text, sep, backend_text = rest.partition(":")
@@ -333,10 +342,12 @@ def resolve_ref(session, ref):
         raise SystemExit(
             "invalid ref %r; take a ref from snapshot or find" % ref
         ) from None
-    if document_epoch(session) != epoch:
+    if await document_epoch(session) != epoch:
         raise SystemExit(stale_ref_message(ref))
     try:
-        resolved = session.send("DOM.resolveNode", {"backendNodeId": int(backend_text)})
+        resolved = await session.send(
+            "DOM.resolveNode", {"backendNodeId": int(backend_text)}
+        )
     except Exception:
         raise SystemExit(stale_ref_message(ref)) from None
     object_id = resolved.get("object", {}).get("objectId")
@@ -345,8 +356,8 @@ def resolve_ref(session, ref):
     return object_id
 
 
-def call_on(session, object_id, function):
-    answer = session.send(
+async def call_on(session, object_id, function):
+    answer = await session.send(
         "Runtime.callFunctionOn",
         {
             "objectId": object_id,
@@ -362,9 +373,9 @@ def call_on(session, object_id, function):
     return answer.get("result", {}).get("value")
 
 
-def click_ref(page, session, ref):
-    object_id = resolve_ref(session, ref)
-    box = call_on(
+async def click_ref(page, session, ref):
+    object_id = await resolve_ref(session, ref)
+    box = await call_on(
         session,
         object_id,
         "function() { if (!this.isConnected) return null;"
@@ -378,12 +389,12 @@ def click_ref(page, session, ref):
         raise SystemExit(
             "cannot click %s: element has no visible box on the page" % ref
         )
-    page.mouse.click(box["x"], box["y"])
+    await page.mouse.click(box["x"], box["y"])
 
 
-def type_ref(page, session, ref, text):
-    object_id = resolve_ref(session, ref)
-    state = call_on(
+async def type_ref(page, session, ref, text):
+    object_id = await resolve_ref(session, ref)
+    state = await call_on(
         session,
         object_id,
         "function() { if (!this.isConnected) return {connected: false};"
@@ -403,14 +414,298 @@ def type_ref(page, session, ref, text):
             "cannot type into %s: <%s> is not editable; pick a textbox ref from snapshot"
             % (ref, state.get("tag", "").lower())
         )
-    page.keyboard.insert_text(text)
+    await page.keyboard.insert_text(text)
 
 
-def live_location(page):
-    return page.evaluate("[location.href, document.title]")
+async def live_location(page):
+    return await page.evaluate("[location.href, document.title]")
 
 
-def main(argv):
+async def tab_page(browser, target):
+    page = await locate(browser, target)
+    target_id = target or await target_of(page)
+    try:
+        await page.bring_to_front()
+    except Exception:
+        pass
+    return page, target_id
+
+
+async def do_open(browser, url):
+    page = await browser.contexts[0].new_page()
+    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    return await describe(page)
+
+
+async def do_tabs(browser):
+    return {
+        "tabs": [await describe(page) for page in all_pages(browser)],
+    }
+
+
+async def do_cookies(browser, domain=None):
+    found = await browser.contexts[0].cookies()
+    if domain:
+        found = [c for c in found if domain in c["domain"]]
+    return {"cookies": found}
+
+
+async def do_sniff(browser, domain=None, out=None):
+    jar = [
+        cookie
+        for context in browser.contexts
+        for cookie in await context.cookies()
+    ]
+    if domain:
+        jar = [c for c in jar if domain in c.get("domain", "")]
+    path = out or JAR_FILE
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(jar, handle, ensure_ascii=False, indent=1)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    note("the jar holds live sessions: keep it off any repository")
+    return {"path": path, "count": len(jar)}
+
+
+async def do_seed(browser, source=None):
+    path = source or JAR_FILE
+    try:
+        with open(path, encoding="utf-8") as handle:
+            jar = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            "cannot read the jar %s (%s); run 'browse sniff' in the "
+            "browser that has the sessions" % (path, exc)
+        )
+    if not isinstance(jar, list):
+        raise SystemExit(
+            "%s is not a jar: expected the list 'browse sniff' writes"
+            % path
+        )
+    for context in browser.contexts:
+        await context.add_cookies(jar)
+    return {"count": len(jar), "path": path}
+
+
+async def do_goto(page, url, target=None):
+    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    return await describe(page, target)
+
+
+async def do_text(page, target=None):
+    text = await page.evaluate("document.body ? document.body.innerText : ''")
+    return {**await describe(page, target), "text": text}
+
+
+async def do_html(page, out=None, target=None):
+    path = out or os.path.join(
+        tempfile.gettempdir(), "browse-%d.html" % os.getpid()
+    )
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(await page.content())
+    return {**await describe(page, target), "path": path}
+
+
+async def do_snapshot(page, box=False, target=None):
+    session = await page.context.new_cdp_session(page)
+    try:
+        tree, _ = await ax_snapshot(session)
+        if box:
+            await attach_boxes(session, tree)
+    finally:
+        await session.detach()
+    return {**await describe(page, target), "tree": tree}
+
+
+async def do_click(page, element, target=None):
+    before_url, before_title = await live_location(page)
+    session = (
+        await page.context.new_cdp_session(page) if is_ref(element) else None
+    )
+    try:
+        if session is not None:
+            await click_ref(page, session, element)
+        else:
+            await page.click(element, timeout=15000)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(
+            "cannot click %s: %s" % (element, first_line(exc))
+        ) from None
+    finally:
+        if session is not None:
+            await session.detach()
+    return await _acted(page, target, before_url, before_title)
+
+
+async def do_type(page, element, text, target=None):
+    before_url, before_title = await live_location(page)
+    session = (
+        await page.context.new_cdp_session(page) if is_ref(element) else None
+    )
+    try:
+        if session is not None:
+            await type_ref(page, session, element, text)
+        else:
+            await page.fill(element, text, timeout=15000)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(
+            "cannot type into %s: %s" % (element, first_line(exc))
+        ) from None
+    finally:
+        if session is not None:
+            await session.detach()
+    return await _acted(page, target, before_url, before_title)
+
+
+async def _acted(page, target, before_url, before_title):
+    after_url, after_title = await live_location(page)
+    changes = {}
+    if after_url != before_url:
+        changes["url"] = [before_url, after_url]
+    if after_title != before_title:
+        changes["title"] = [before_title, after_title]
+    answer = await describe(page, target)
+    answer.update(
+        {
+            "url": after_url,
+            "title": after_title,
+            "changed": bool(changes),
+            "changes": changes,
+        }
+    )
+    return answer
+
+
+async def do_press(page, key, target=None):
+    await page.keyboard.press(key)
+    return await describe(page, target)
+
+
+async def do_shot(page, scale=1.0, target=None):
+    image_path = os.path.join(
+        tempfile.gettempdir(), "browse-%d.png" % os.getpid()
+    )
+    await page.screenshot(
+        path=image_path, scale="css" if scale == 1.0 else "device"
+    )
+    return {**await describe(page, target), "image": image_path}
+
+
+async def do_find(page, text=None, target=None):
+    session = await page.context.new_cdp_session(page)
+    try:
+        _, flat = await ax_snapshot(session)
+        query = text.lower() if text else None
+        matches = []
+        for item in flat:
+            if not item["ref"]:
+                continue
+            if query is not None and query not in item["name"].lower():
+                continue
+            if query is None and not item["interactive"]:
+                continue
+            row = {
+                "ref": item["ref"],
+                "role": item["role"],
+                "name": item["name"],
+                "text": item["name"],
+                "context": item["context"],
+            }
+            if item["role"] == "link":
+                try:
+                    object_id = await resolve_ref(session, item["ref"])
+                    href = await call_on(
+                        session,
+                        object_id,
+                        "function() { return this.isConnected ? (this.href || '') : ''; }",
+                    )
+                    if href:
+                        row["href"] = href
+                except SystemExit:
+                    continue
+            matches.append(row)
+    finally:
+        await session.detach()
+    links = [
+        {"text": row["name"], "href": row.get("href", "")}
+        for row in matches
+        if row["role"] == "link"
+    ]
+    return {**await describe(page, target), "matches": matches, "links": links}
+
+
+VERBS = {
+    "open": do_open,
+    "goto": do_goto,
+    "text": do_text,
+    "html": do_html,
+    "snapshot": do_snapshot,
+    "click": do_click,
+    "type": do_type,
+    "press": do_press,
+    "shot": do_shot,
+    "tabs": do_tabs,
+    "cookies": do_cookies,
+    "sniff": do_sniff,
+    "seed": do_seed,
+    "find": do_find,
+}
+
+BROWSER_METHODS = frozenset(
+    {"open", "tabs", "cookies", "sniff", "seed"}
+)
+
+
+async def dispatch(browser, command, params):
+    """Run one verb by name on a shared playwright browser connection."""
+    params = params or {}
+    if command in BROWSER_METHODS:
+        if command == "open":
+            return await do_open(browser, params["url"])
+        if command == "tabs":
+            return await do_tabs(browser)
+        if command == "cookies":
+            return await do_cookies(browser, params.get("domain"))
+        if command == "sniff":
+            return await do_sniff(
+                browser, params.get("domain"), params.get("out")
+            )
+        if command == "seed":
+            return await do_seed(browser, params.get("source"))
+    page, target_id = await tab_page(browser, params.get("target"))
+    if command == "goto":
+        return await do_goto(page, params["url"], target_id)
+    if command == "text":
+        return await do_text(page, target_id)
+    if command == "html":
+        return await do_html(page, params.get("out"), target_id)
+    if command == "snapshot":
+        return await do_snapshot(
+            page, bool(params.get("box")), target_id
+        )
+    if command == "click":
+        return await do_click(page, params["element"], target_id)
+    if command == "type":
+        return await do_type(
+            page, params["element"], params["text"], target_id
+        )
+    if command == "press":
+        return await do_press(page, params["key"], target_id)
+    if command == "shot":
+        return await do_shot(page, params.get("scale", 1.0), target_id)
+    if command == "find":
+        return await do_find(page, params.get("text"), target_id)
+    raise SystemExit("unknown browser method: %s" % command)
+
+
+def build_parser():
     parser = argparse.ArgumentParser(
         prog="browse.py", description="drive this machine's browser"
     )
@@ -458,211 +753,86 @@ def main(argv):
         "find", help="snapshot nodes whose name matches text, with refs and context"
     )
     p.add_argument("text", nargs="?")
+    return parser
 
-    args = parser.parse_args(argv)
-    if not args.cmd:
-        parser.print_help()
-        return 0
 
-    from playwright.sync_api import sync_playwright
+def _params_from_args(args):
+    values = vars(args)
+    params = {}
+    if values.get("target") is not None:
+        params["target"] = values["target"]
+    cmd = args.cmd
+    if cmd in ("open", "goto"):
+        params["url"] = values["url"]
+    elif cmd == "html":
+        params["out"] = values.get("out")
+    elif cmd == "snapshot":
+        params["box"] = values.get("box", False)
+    elif cmd in ("click", "type"):
+        params["element"] = values["element"]
+        if cmd == "type":
+            params["text"] = values["text"]
+    elif cmd == "press":
+        params["key"] = values["key"]
+    elif cmd == "shot":
+        params["scale"] = values.get("scale", 1.0)
+    elif cmd == "cookies":
+        params["domain"] = values.get("domain")
+    elif cmd == "sniff":
+        params["domain"] = values.get("domain")
+        params["out"] = values.get("out")
+    elif cmd == "seed":
+        params["source"] = values.get("source")
+    elif cmd == "find":
+        params["text"] = values.get("text")
+    return params
 
-    with sync_playwright() as pw:
-        browser = connect(pw, args.port)
+
+async def _cli(args):
+    from playwright.async_api import async_playwright
+
+    async with async_playwright() as pw:
+        browser = await connect(pw, args.port)
         try:
-            if args.cmd == "open":
-                page = browser.contexts[0].new_page()
-                page.goto(args.url, wait_until="domcontentloaded", timeout=60000)
-                return emit(describe(page))
-
-            if args.cmd == "tabs":
-                return emit({"tabs": [describe(page) for page in all_pages(browser)]})
-
-            if args.cmd == "cookies":
-                found = browser.contexts[0].cookies()
-                if args.domain:
-                    found = [c for c in found if args.domain in c["domain"]]
-                return emit({"cookies": found})
-
-            if args.cmd == "sniff":
-                # Reading, never clearing: the jar is a copy, and the browser it
-                # came from keeps everything it had.
-                jar = [
-                    cookie
-                    for context in browser.contexts
-                    for cookie in context.cookies()
-                ]
-                if args.domain:
-                    jar = [c for c in jar if args.domain in c.get("domain", "")]
-                path = args.out or JAR_FILE
-                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-                with open(path, "w", encoding="utf-8") as handle:
-                    json.dump(jar, handle, ensure_ascii=False, indent=1)
-                try:
-                    os.chmod(path, 0o600)
-                except OSError:
-                    pass
-                note("the jar holds live sessions: keep it off any repository")
-                return emit({"path": path, "count": len(jar)})
-
-            if args.cmd == "seed":
-                path = args.source or JAR_FILE
-                try:
-                    with open(path, encoding="utf-8") as handle:
-                        jar = json.load(handle)
-                except (OSError, ValueError) as exc:
-                    raise SystemExit(
-                        "cannot read the jar %s (%s); run 'browse sniff' in the "
-                        "browser that has the sessions" % (path, exc)
-                    )
-                if not isinstance(jar, list):
-                    raise SystemExit(
-                        "%s is not a jar: expected the list 'browse sniff' writes"
-                        % path
-                    )
-                for context in browser.contexts:
-                    context.add_cookies(jar)
-                return emit({"count": len(jar), "path": path})
-
-            page = locate(browser, args.target)
-            target = args.target or target_of(page)
-            try:
-                page.bring_to_front()
-            except Exception:
-                pass
-
-            if args.cmd == "goto":
-                page.goto(args.url, wait_until="domcontentloaded", timeout=60000)
-                return emit(describe(page, target))
-
-            if args.cmd == "text":
-                text = page.evaluate("document.body ? document.body.innerText : ''")
-                return emit({**describe(page, target), "text": text})
-
-            if args.cmd == "html":
-                path = args.out or os.path.join(
-                    tempfile.gettempdir(), "browse-%d.html" % os.getpid()
-                )
-                with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(page.content())
-                return emit({**describe(page, target), "path": path})
-
-            if args.cmd == "snapshot":
-                session = page.context.new_cdp_session(page)
-                try:
-                    tree, _ = ax_snapshot(session)
-                    if args.box:
-                        attach_boxes(session, tree)
-                finally:
-                    session.detach()
-                return emit({**describe(page, target), "tree": tree})
-
-            if args.cmd in ("click", "type"):
-                before_url, before_title = live_location(page)
-                session = (
-                    page.context.new_cdp_session(page) if is_ref(args.element) else None
-                )
-                try:
-                    if args.cmd == "click":
-                        if session is not None:
-                            click_ref(page, session, args.element)
-                        else:
-                            page.click(args.element, timeout=15000)
-                    else:
-                        if session is not None:
-                            type_ref(page, session, args.element, args.text)
-                        else:
-                            page.fill(args.element, args.text, timeout=15000)
-                except SystemExit:
-                    raise
-                except Exception as exc:
-                    verb = "click" if args.cmd == "click" else "type into"
-                    raise SystemExit(
-                        "cannot %s %s: %s" % (verb, args.element, first_line(exc))
-                    )
-                finally:
-                    if session is not None:
-                        session.detach()
-                after_url, after_title = live_location(page)
-                changes = {}
-                if after_url != before_url:
-                    changes["url"] = [before_url, after_url]
-                if after_title != before_title:
-                    changes["title"] = [before_title, after_title]
-                answer = describe(page, target)
-                answer.update(
-                    {
-                        "url": after_url,
-                        "title": after_title,
-                        "changed": bool(changes),
-                        "changes": changes,
-                    }
-                )
-                return emit(answer)
-
-            if args.cmd == "press":
-                page.keyboard.press(args.key)
-                return emit(describe(page, target))
-
-            if args.cmd == "shot":
-                image_path = os.path.join(
-                    tempfile.gettempdir(), "browse-%d.png" % os.getpid()
-                )
-                page.screenshot(
-                    path=image_path, scale="css" if args.scale == 1.0 else "device"
-                )
-                return emit({**describe(page, target), "image": image_path})
-
-            if args.cmd == "find":
-                session = page.context.new_cdp_session(page)
-                try:
-                    _, flat = ax_snapshot(session)
-                    query = args.text.lower() if args.text else None
-                    matches = []
-                    for item in flat:
-                        if not item["ref"]:
-                            continue
-                        if query is not None and query not in item["name"].lower():
-                            continue
-                        if query is None and not item["interactive"]:
-                            continue
-                        row = {
-                            "ref": item["ref"],
-                            "role": item["role"],
-                            "name": item["name"],
-                            "text": item["name"],
-                            "context": item["context"],
-                        }
-                        if item["role"] == "link":
-                            try:
-                                object_id = resolve_ref(session, item["ref"])
-                                href = call_on(
-                                    session,
-                                    object_id,
-                                    "function() { return this.isConnected ? (this.href || '') : ''; }",
-                                )
-                                if href:
-                                    row["href"] = href
-                            except SystemExit:
-                                continue
-                        matches.append(row)
-                finally:
-                    session.detach()
-                links = [
-                    {"text": row["name"], "href": row.get("href", "")}
-                    for row in matches
-                    if row["role"] == "link"
-                ]
-                return emit(
-                    {**describe(page, target), "matches": matches, "links": links}
-                )
+            return await dispatch(browser, args.cmd, _params_from_args(args))
         finally:
             # The browser belongs to whoever started it: closing the connection
             # must not close the browser.
             try:
-                browser.close()
+                await browser.close()
             except Exception:
                 pass
-    return 0
+
+
+def main(argv):
+    if os.environ.get("BROWSER_ENV_JSON") == "1":
+        return emit(
+            {
+                "python": sys.executable,
+                "version": "%d.%d" % sys.version_info[:2],
+                "site": sorted(
+                    {
+                        p
+                        for p in sys.path
+                        if os.path.basename(p.rstrip("\\/")) == "site-packages"
+                        and os.path.isdir(p)
+                    }
+                ),
+            }
+        )
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.cmd:
+        parser.print_help()
+        return 0
+    try:
+        answer = asyncio.run(_cli(args))
+    except SystemExit as exc:
+        if exc.code is None or isinstance(exc.code, int):
+            return exc.code or 0
+        print(str(exc.code), file=sys.stderr, flush=True)
+        return 1
+    return emit(answer)
 
 
 if __name__ == "__main__":
