@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import hmac
 import logging
+import os
 import signal
 import sys
 from dataclasses import dataclass, field
@@ -47,6 +48,7 @@ class Daemon:
         self.token = record["token"]
         self.state = record.get("state", "starting")
         self.clients = set()
+        self._handlers = set()
         self.lease_manager = LeaseManager()
         self.operation_lock = asyncio.Lock()
         self.shutdown_event = asyncio.Event()
@@ -131,12 +133,26 @@ class Daemon:
             self.state = "stopping"
             self._update_record(state="stopping")
         finally:
+            # Invariant: shutdown never waits for a client peer. On Windows proactor
+            # (Python 3.12.1+) Server.wait_closed() and a handler's readline wait for the
+            # peer to close, so a graceful shutdown with a connected client deadlocks before
+            # adapter.close(). Cancel the handler tasks, abort their transports, and close
+            # the listener without awaiting wait_closed(); the handlers' own finally aborts
+            # without a peer wait, so gathering them completes promptly.
+            for client in list(self.clients):
+                for task in list(client.tasks):
+                    task.cancel()
+                transport = client.writer.transport
+                if transport is not None:
+                    transport.abort()
+            self.clients.clear()
+            handlers = list(self._handlers)
+            for task in handlers:
+                task.cancel()
             if self.listener is not None:
                 self.listener.close()
-                await self.listener.wait_closed()
-            for client in list(self.clients):
-                client.writer.close()
-            self.clients.clear()
+            if handlers:
+                await asyncio.gather(*handlers, return_exceptions=True)
             if self.adapter is not None:
                 with contextlib.suppress(Exception):
                     await self.adapter.close()
@@ -163,6 +179,10 @@ class Daemon:
         await self._send(client, message)
 
     async def _handle_client(self, reader, writer):
+        task = asyncio.current_task()
+        if task is not None:
+            self._handlers.add(task)
+            task.add_done_callback(self._handlers.discard)
         self._next_client_id += 1
         client = Client(writer, self._next_client_id)
         lines = JsonLineReader(reader)
@@ -212,9 +232,14 @@ class Daemon:
                         "lease": self.lease_manager.view(),
                     },
                 )
-            writer.close()
-            with contextlib.suppress(Exception):
-                await writer.wait_closed()
+            # Abort, don't await wait_closed(): on Python 3.12.1+ wait_closed() waits for
+            # the peer to close, which strands this handler (and asyncio.run) while the peer
+            # lives. abort() closes the transport immediately.
+            transport = writer.transport
+            if transport is not None:
+                transport.abort()
+            else:
+                writer.close()
 
     async def _dispatch(self, client, message):
         kind = message.get("type")
@@ -439,11 +464,18 @@ def main(argv=None):
     record = read_record(paths)
     if record is None:
         raise DeviceError("daemon registry record is missing")
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
     try:
-        asyncio.run(_run(args.device, args.adapter, paths, record))
+        loop.run_until_complete(_run(args.device, args.adapter, paths, record))
     except KeyboardInterrupt:
         pass
-    return 0
+    finally:
+        # Invariant: a detached daemon exits explicitly once _run's cleanup is done.
+        # The Windows proactor loop.close() and interpreter-finalize block on aborted
+        # connections; adapter.close and the fsynced registry removal already ran inside
+        # _run, and the OS reclaims the loop's handles on process exit.
+        os._exit(0)
 
 
 if __name__ == "__main__":

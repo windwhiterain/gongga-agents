@@ -33,11 +33,23 @@ def _windows_process_started_at(pid):
     close_handle = kernel32.CloseHandle
     close_handle.argtypes = [ctypes.wintypes.HANDLE]
     close_handle.restype = ctypes.wintypes.BOOL
+    get_exit_code = kernel32.GetExitCodeProcess
+    get_exit_code.argtypes = [
+        ctypes.wintypes.HANDLE,
+        ctypes.POINTER(ctypes.wintypes.DWORD),
+    ]
+    get_exit_code.restype = ctypes.wintypes.BOOL
 
     handle = open_process(0x1000, False, pid)
     if not handle:
         return None
     try:
+        # Invariant: a process whose parent still holds its handle is a zombie after it
+        # exits; OpenProcess/GetProcessTimes still succeed for it. STILL_ACTIVE (259) is
+        # the only exit code that means running, so an exited zombie reads as gone.
+        exit_code = ctypes.wintypes.DWORD()
+        if get_exit_code(handle, ctypes.byref(exit_code)) and exit_code.value != 259:
+            return None
         creation = ctypes.wintypes.FILETIME()
         exit_time = ctypes.wintypes.FILETIME()
         kernel = ctypes.wintypes.FILETIME()
