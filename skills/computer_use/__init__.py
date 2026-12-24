@@ -45,7 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import cu  # noqa: E402
+import cu  # ty: ignore[unresolved-import]  # sibling module resolved via HERE on sys.path
 
 from .adapter import ADAPTER_SPEC, DEVICE, ID_PREFIX  # noqa: E402
 

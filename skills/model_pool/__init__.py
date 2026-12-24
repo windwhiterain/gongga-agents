@@ -26,8 +26,8 @@ if HERE not in sys.path:
 import pool  # noqa: E402  -- the implementation beside this file
 
 
-def pick(tier=None, provider=None, weights=None, seed: int = None, refresh: float = None,
-         timeout: float = None, cached: bool = False, probe_entitlement: bool = False,
+def pick(tier=None, provider=None, weights=None, seed: int | None = None, refresh: float | None = None,
+         timeout: float | None = None, cached: bool = False, probe_entitlement: bool = False,
          as_json: bool = False, explain: bool = False, quiet: bool = False,
          config=None, preference=None):
     """One `<provider>/<model id>`, drawn inside `tier`.
@@ -46,8 +46,8 @@ def pick(tier=None, provider=None, weights=None, seed: int = None, refresh: floa
     )
 
 
-def pick_config(tier, provider=None, weights=None, seed: int = None, refresh: float = None,
-                timeout: float = None, cached: bool = False, probe_entitlement: bool = False,
+def pick_config(tier, provider=None, weights=None, seed: int | None = None, refresh: float | None = None,
+                timeout: float | None = None, cached: bool = False, probe_entitlement: bool = False,
                 thinking=None, ctx_limit=None, cache_tier=None, config=None, preference=None):
     """SPEC's `ModelConfig` for the model `pick` would draw, as a mapping.
 
@@ -71,7 +71,7 @@ def status(as_json: bool = False, tier=None, provider=None, weights=None, cached
     )
 
 
-def probe(force: bool = False, tier=None, provider=None, timeout: float = None,
+def probe(force: bool = False, tier=None, provider=None, timeout: float | None = None,
           config=None, preference=None):
     """Ask each provider whether this account may run the route, and remember the answer.
 
@@ -87,7 +87,7 @@ def tiers(tier=None, provider=None, weights=None, config=None, preference=None):
                             config=config, preference=preference)
 
 
-def mark(target, minutes: float = None, reason=None, clear: bool = False, config=None):
+def mark(target, minutes: float | None = None, reason=None, clear: bool = False, config=None):
     """Keep one route or one provider out of the draw for `minutes`.
 
     `target` is `<provider>/<model id>` or a provider id; `clear` releases the

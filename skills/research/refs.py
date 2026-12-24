@@ -150,7 +150,7 @@ def _printed(body):
         "venue": venue[:120],
         "year": year.group(1) if year else "",
         "arxiv": arxiv_of(body),
-        "doi": (DOI.search(body).group(0) if DOI.search(body) else ""),
+        "doi": doi.group(0) if (doi := DOI.search(body)) else "",
     }
 
 

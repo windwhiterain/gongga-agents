@@ -6,11 +6,15 @@ import os
 import sys
 import tempfile
 import unittest
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-namespace = {"__file__": os.path.join(HERE, "latency.py"), "__name__": "latency"}
+namespace: dict[str, Any] = {
+    "__file__": os.path.join(HERE, "latency.py"),
+    "__name__": "latency",
+}
 with io.open(os.path.join(HERE, "latency.py"), encoding="utf-8") as stream:
     exec(compile(stream.read(), "latency.py", "exec"), namespace)
 

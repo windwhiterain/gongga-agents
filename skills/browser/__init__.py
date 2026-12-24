@@ -221,7 +221,7 @@ class Browser:
     def __repr__(self):
         return f"Browser(port={self.port}, mode={self.mode!r})"
 
-    def _ensure_client(self):
+    def _ensure_client(self) -> SyncDeviceClient:
         if self._client is None:
             try:
                 client = SyncDeviceClient.open(
@@ -252,7 +252,7 @@ class Browser:
         return self._request_raw(method, params=params)
 
     def _write(self, method, params):
-        self._ensure_client()
+        client = self._ensure_client()
         if self._lease_token is None:
             result = self.acquire_lease()
             if not result.get("granted"):
@@ -262,7 +262,7 @@ class Browser:
                     f"{reason}: {result.get('message', 'lease refused')}; "
                     f"holder={json.dumps(holder, ensure_ascii=False)}"
                 )
-            self._lease_token = result.get("token") or self._client.lease_token
+            self._lease_token = result.get("token") or client.lease_token
         return self._request_raw(
             method, params=params, lease_token=self._lease_token
         )

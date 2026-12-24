@@ -16,3 +16,15 @@ gongga-device = "gongga_device.cli:main"
 
 [tool.setuptools]
 packages = ["gongga_lsp", "gongga_device"]
+
+[dependency-groups]
+dev = ["ty==0.0.56"]
+
+[tool.ty.environment]
+extra-paths = [
+    "skills/daily-signin",
+    "skills/latency",
+    "skills/model_pool",
+    "skills/proxy",
+    "skills/research",
+]

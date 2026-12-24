@@ -20,6 +20,9 @@ import struct
 import time
 import zlib
 from ctypes import wintypes as wt
+from typing import Any
+
+_UIA_CLIENT: Any
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -249,7 +252,7 @@ def _ensure_comtypes():
     copy installed for another CPython minor version on this machine loads here.
     """
     try:
-        import comtypes  # noqa: F401
+        import comtypes  # ty: ignore[unresolved-import]  # runtime-located COM dependency
         return
     except ImportError:
         pass
@@ -269,18 +272,18 @@ def _ensure_comtypes():
         if os.path.isfile(os.path.join(site, "comtypes", "__init__.py")):
             if site not in sys.path:
                 sys.path.append(site)
-            import comtypes  # noqa: F401
+            import comtypes  # ty: ignore[unresolved-import]  # runtime-located COM dependency
             return
-    import comtypes  # noqa: F401
+    import comtypes  # ty: ignore[unresolved-import]  # runtime-located COM dependency
 
 
 def uia_module():
     """Return the generated UIAutomationCore typelib module for this process."""
     import sys
     if "comtypes" not in sys.modules:
-        sys.coinit_flags = 0
+        setattr(sys, "coinit_flags", 0)
     _ensure_comtypes()
-    from comtypes.client import GetModule
+    from comtypes.client import GetModule  # ty: ignore[unresolved-import]  # runtime-located COM dependency
     return GetModule("UIAutomationCore.dll")
 
 
@@ -294,9 +297,9 @@ def _uia():
     import sys
     # UIA wants a multithreaded apartment; comtypes defaults to single-threaded.
     if "comtypes" not in sys.modules:
-        sys.coinit_flags = 0
+        setattr(sys, "coinit_flags", 0)
     _ensure_comtypes()
-    from comtypes.client import CreateObject
+    from comtypes.client import CreateObject  # ty: ignore[unresolved-import]  # runtime-located COM dependency
     mod = uia_module()
     _UIA_CLIENT = CreateObject(mod.CUIAutomation, interface=mod.IUIAutomation)
     globals()["_UIA_CLIENT"] = _UIA_CLIENT
@@ -443,7 +446,7 @@ def doctor():
     ok = ok and size == want
 
     try:
-        import comtypes  # noqa: F401
+        import comtypes  # ty: ignore[unresolved-import]  # runtime-located COM dependency
         _uia()
         probe = foreground()
         _, lines = tree(probe["hwnd"], depth=2, limit=5)

@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def load_backend():
     """Pick the module for this platform, and say so plainly when there is none."""
     if sys.platform == "win32":
-        import cuwin
+        import cuwin  # ty: ignore[unresolved-import]  # sibling module beside script
         return cuwin, "windows"
     if sys.platform == "darwin":
         import cumac

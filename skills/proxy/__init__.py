@@ -46,7 +46,7 @@ def _funnel(call):
     return mihomo.funnel(call)
 
 
-def up(key=None, replace: bool = False, mixed_port: int = None, controller_port: int = None):
+def up(key=None, replace: bool = False, mixed_port: int | None = None, controller_port: int | None = None):
     """Install the core if needed, take a subscription link, and start it.
 
     No `key` reuses the subscription already saved; `replace` takes the core over
@@ -126,14 +126,14 @@ def core_subscribe(url=None, source=None):
     return _funnel(lambda: corectl.subscribe(url=url, source=source))
 
 
-def core_render(mixed_port: int = None, controller_port: int = None):
+def core_render(mixed_port: int | None = None, controller_port: int | None = None):
     """Write the configuration the core starts from, and say what it chose."""
     return _funnel(
         lambda: corectl.render_config(mixed_port=mixed_port, controller_port=controller_port)
     )
 
 
-def core_start(mixed_port: int = None, controller_port: int = None, core=None):
+def core_start(mixed_port: int | None = None, controller_port: int | None = None, core=None):
     """Render if needed, verify the config, and start the core detached."""
     return _funnel(
         lambda: corectl.start(mixed_port=mixed_port, controller_port=controller_port, core=core)
@@ -181,7 +181,7 @@ def use_node(group, node):
 
 
 def bench(group=None, throughput: bool = False, seconds: int = 8, url=None,
-          concurrency: int = 4, limit: int = None):
+          concurrency: int = 4, limit: int | None = None):
     """Latency of every node in a group, or with `throughput` their sustained bandwidth.
 
     No group means the largest one, and that fact is said in the output.

@@ -792,7 +792,7 @@ def _params_from_args(args):
 
 
 async def _cli(args):
-    from playwright.async_api import async_playwright
+    from playwright.async_api import async_playwright  # ty: ignore[unresolved-import]  # inline uv script dependency, not in check venv
 
     async with async_playwright() as pw:
         browser = await connect(pw, args.port)

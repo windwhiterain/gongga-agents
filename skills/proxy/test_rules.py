@@ -12,6 +12,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("proxy", os.path.join(HERE, "proxy.py"))
+if spec is None or spec.loader is None:
+    raise ImportError("cannot load proxy module spec")
 p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 

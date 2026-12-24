@@ -49,8 +49,14 @@ def params_of(model):
     params = model.get("params") or {}
     total = params.get("total")
     active = params.get("active")
-    ok = lambda value: isinstance(value, (int, float)) and not isinstance(value, bool)
-    return (float(total) if ok(total) else None, float(active) if ok(active) else None)
+    return (
+        float(total)
+        if isinstance(total, (int, float)) and not isinstance(total, bool)
+        else None,
+        float(active)
+        if isinstance(active, (int, float)) and not isinstance(active, bool)
+        else None,
+    )
 
 
 def size_text(model):

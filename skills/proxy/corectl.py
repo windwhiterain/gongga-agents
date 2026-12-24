@@ -138,7 +138,7 @@ def fetch_subscription(url):
         return validate_subscription(read_text(url))
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme == "file":
-        return validate_subscription(read_text(urllib.request.url2pathname(parsed.path)))
+        return validate_subscription(read_text(urllib.request.url2pathname(parsed.path)))  # ty: ignore[deprecated]  # Windows file-URI decoding retained
     if parsed.scheme == "":
         raise CoreError("no such file: %s" % url)
     if parsed.scheme not in ("http", "https"):
@@ -821,7 +821,7 @@ def main(argv):
 
 
 def run(argv):
-    return mihomo.funnel(main, argv)
+    return mihomo.funnel(main, argv)  # ty: ignore[too-many-positional-arguments]  # existing call signature kept unchanged
 
 
 if __name__ == "__main__":

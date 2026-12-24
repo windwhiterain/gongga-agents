@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+from typing import NoReturn
 
 
 ROLES = {"justice": "pro", "advisor": "sota", "premier": "flash"}
@@ -34,7 +35,7 @@ VIOLATIONS = ("none", "premise", "direct")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
-def fail(message):
+def fail(message) -> NoReturn:
     raise ValueError(message)
 
 

@@ -23,8 +23,8 @@ _Quartz = None
 def _libs():
     global _AS, _Quartz
     if _AS is None:
-        import ApplicationServices as AS
-        import Quartz
+        import ApplicationServices as AS  # ty: ignore[unresolved-import]  # pyobjc dependency on macOS runtime
+        import Quartz  # ty: ignore[unresolved-import]  # pyobjc dependency on macOS runtime
         _AS, _Quartz = AS, Quartz
     return _AS, _Quartz
 
@@ -193,7 +193,7 @@ def tree(spec, depth=5, limit=150):
 
 
 def type_text(text):
-    import Quartz
+    import Quartz  # ty: ignore[unresolved-import]  # pyobjc dependency on macOS runtime
     sent = 0
     for ch in text:
         for down in (True, False):
@@ -222,7 +222,7 @@ _MOD = {"cmd": 55, "ctrl": 59, "alt": 58, "shift": 56}
 
 
 def send_keys(combo):
-    import Quartz
+    import Quartz  # ty: ignore[unresolved-import]  # pyobjc dependency on macOS runtime
     parts = [p for p in combo.lower().split("+") if p]
     if not parts:
         raise ValueError("empty key combination")
@@ -264,7 +264,7 @@ def send_keys(combo):
 
 
 def click(x, y, double=False, right=False):
-    import Quartz
+    import Quartz  # ty: ignore[unresolved-import]  # pyobjc dependency on macOS runtime
     point = Quartz.CGPointMake(float(x), float(y))
     button = Quartz.kCGMouseButtonRight if right else Quartz.kCGMouseButtonLeft
     down = Quartz.kCGEventRightMouseDown if right else Quartz.kCGEventLeftMouseDown

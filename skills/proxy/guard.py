@@ -26,6 +26,7 @@ import time
 import tomllib
 import urllib.parse
 import urllib.request
+from typing import Any
 
 import mihomo
 
@@ -494,7 +495,8 @@ def _maybe_base64(body):
 
 
 def _split_sections(text):
-    lead, sections, current = [], [], None
+    lead, sections = [], []
+    current: dict[str, Any] | None = None
     for line in text.split("\n"):
         key = SECTION_KEY.match(line)
         if key:

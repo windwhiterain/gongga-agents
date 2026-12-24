@@ -10,8 +10,9 @@ import math
 import os
 import sys
 import time
+from typing import Any
 
-from gongga_device.adapter import ResourceAdapter
+from gongga_device.adapter import EventEmitter, ResourceAdapter
 from gongga_device.errors import DeviceError
 from gongga_device.registry import ensure_private_directory, paths_for
 
@@ -70,7 +71,7 @@ def _public_signature(sig):
 
 
 def _make_uia_handlers(mod, on_window_event, on_focus_event):
-    from comtypes import COMObject
+    from comtypes import COMObject  # ty: ignore[unresolved-import]  # Windows COM dependency resolved at runtime
 
     class EventHandler(COMObject):
         _com_interfaces_ = [mod.IUIAutomationEventHandler]
@@ -107,10 +108,10 @@ class DesktopAdapter(ResourceAdapter):
     """Owns UIA on the interactive desktop; reads are free and writes require the lease."""
 
     def __init__(self):
-        self.emit = None
+        self.emit: EventEmitter | None = None
         self.loop = None
-        self.uia = None
-        self.mod = None
+        self.uia: Any = None
+        self.mod: Any = None
         self.root = None
         self.true_cond = None
         self.epoch = 0
@@ -174,15 +175,18 @@ class DesktopAdapter(ResourceAdapter):
     async def _reconcile_windows(self):
         try:
             await asyncio.sleep(0)
+            emit = self.emit
+            if emit is None:
+                return
             current = {w["hwnd"]: w for w in cuwin.list_windows()}
             previous = self.windows_cache
             self.windows_cache = current
             for hwnd, row in current.items():
                 if hwnd not in previous:
-                    await self.emit("window_opened", {"window": row})
+                    await emit("window_opened", {"window": row})
             for hwnd, row in previous.items():
                 if hwnd not in current:
-                    await self.emit("window_closed", {"window": row})
+                    await emit("window_closed", {"window": row})
         finally:
             self._reconcile_queued = False
 
@@ -194,7 +198,8 @@ class DesktopAdapter(ResourceAdapter):
         )
 
     async def _emit_focus(self, element_info):
-        if self._closed or self.uia is None:
+        emit = self.emit
+        if self._closed or self.uia is None or emit is None:
             return
         foreground = cuwin.foreground()
         focused = None
@@ -205,7 +210,7 @@ class DesktopAdapter(ResourceAdapter):
         if focused is None:
             focused = foreground
         self.windows_cache[foreground["hwnd"]] = foreground
-        await self.emit(
+        await emit(
             "focus_changed",
             {
                 "window": focused,

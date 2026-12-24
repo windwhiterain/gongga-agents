@@ -130,7 +130,7 @@ class BrowserAdapter(ResourceAdapter):
 
     async def _start_playwright(self):
         await asyncio.to_thread(_ensure_playwright_site)
-        from playwright.async_api import async_playwright
+        from playwright.async_api import async_playwright  # ty: ignore[unresolved-import]  # runtime uv-resolved environment, not in check venv
 
         self.pw = await async_playwright().start()
 

@@ -21,8 +21,8 @@ state, and a body that opens with its own title is a title said twice.
 
 import sys
 
-from bs4 import BeautifulSoup
-from markdownify import markdownify
+from bs4 import BeautifulSoup  # ty: ignore[unresolved-import]  # inline uv script dependency, not in check venv
+from markdownify import markdownify  # ty: ignore[unresolved-import]  # inline uv script dependency, not in check venv
 
 #: Elements whose content is the page's behaviour or its metadata, never its text.
 DROPPED = ("script", "style", "noscript", "template", "svg", "head")

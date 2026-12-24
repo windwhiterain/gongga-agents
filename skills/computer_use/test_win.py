@@ -11,6 +11,7 @@ that stops a click from landing in the wrong window.
 import importlib.util
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -25,7 +26,9 @@ def load():
     if sys.platform != "win32":
         return None
     spec = importlib.util.spec_from_file_location("cuwin", os.path.join(HERE, "cuwin.py"))
-    mod = importlib.util.module_from_spec(spec)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load cuwin module spec")
+    mod: Any = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.list_windows = lambda: list(WINDOWS)
     return mod

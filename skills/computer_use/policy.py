@@ -27,6 +27,7 @@ import sys
 import threading
 from ctypes import wintypes as wt
 from pathlib import Path
+from typing import Any
 
 from gongga_device.errors import DeviceError
 from gongga_device.registry import registry_root
@@ -38,7 +39,7 @@ LEVEL_RESTORE = 3
 LEVEL_FOCUS = 2
 LEVEL_SYSTEM_INPUT = 1
 
-DEFAULT_POLICY = {
+DEFAULT_POLICY: dict[str, Any] = {
     "allowed_levels": [1, 2, 3, 4],
     "level_idle_ms": {"1": 3000, "2": 2000, "3": 1000, "4": 0},
 }

@@ -13,6 +13,7 @@ import importlib.util
 import os
 import sys
 import types
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -52,9 +53,11 @@ class FakeQuartz(types.ModuleType):
 
 def load():
     spec = importlib.util.spec_from_file_location("cumac", os.path.join(HERE, "cumac.py"))
-    mod = importlib.util.module_from_spec(spec)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load cumac module spec")
+    mod: Any = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    quartz = FakeQuartz()
+    quartz: Any = FakeQuartz()
     sys.modules["Quartz"] = quartz
     mod._AS = types.SimpleNamespace()  # skips the real pyobjc import in _libs()
     mod._Quartz = quartz.replace = None or quartz

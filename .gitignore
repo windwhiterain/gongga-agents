@@ -4,6 +4,8 @@
 # Python bytecode, from providers/*.py and skills/*/*.py.
 __pycache__/
 *.py[cod]
+.venv/
+*.egg-info/
 
 # ruff's own cache, and the tag it drops inside to say so.
 .ruff_cache/

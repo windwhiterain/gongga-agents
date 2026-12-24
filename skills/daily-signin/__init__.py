@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -64,7 +65,8 @@ def claim(platform: str = "all"):
 def doctor():
     """Whether each platform's credential is readable here, and what the task says."""
     findings = {}
-    for name, module in signin.PLATFORMS.items():
+    for name, platform_module in signin.PLATFORMS.items():
+        module: Any = platform_module
         try:
             if name == "trae":
                 state = module.login_state()

@@ -11,10 +11,13 @@ like success from the outside.
 import importlib.util
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("mihomo", os.path.join(HERE, "mihomo.py"))
-m = importlib.util.module_from_spec(spec)
+if spec is None or spec.loader is None:
+    raise ImportError("cannot load mihomo module spec")
+m: Any = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 bad = 0
