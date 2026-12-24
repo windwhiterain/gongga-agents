@@ -54,6 +54,14 @@ The community `language-servers.toml` remains the single public server registry.
 by the canonical project root and language and includes a loopback endpoint and
 per-daemon token.
 
+Known shutdown limitation (tracked separately, not fixed here): `gongga_lsp/daemon.py`
+still has the pre-fix shutdown pattern that `gongga_device/daemon.py` already replaced.
+Its `finally` block awaits `listener.wait_closed()` and client handlers await
+`writer.wait_closed()`; on Windows proactor loops (Python 3.12.1+) these can wait for
+the client peer to close while shutdown holds up teardown. The follow-up should adopt
+abort-based teardown (cancel handler tasks, abort transports, close the listener
+without awaiting peer close) before calling `server.stop`.
+
 ## Standalone device daemon
 
 The `gongga_device` Python package is the resource-agnostic counterpart of
