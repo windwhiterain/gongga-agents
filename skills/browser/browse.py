@@ -431,8 +431,10 @@ async def tab_page(browser, target):
     return page, target_id
 
 
-async def do_open(browser, url):
+async def do_open(browser, url, prepare=None):
     page = await browser.contexts[0].new_page()
+    if prepare is not None:
+        await prepare(page)
     await page.goto(url, wait_until="domcontentloaded", timeout=60000)
     return await describe(page)
 

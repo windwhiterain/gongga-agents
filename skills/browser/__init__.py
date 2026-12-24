@@ -1,8 +1,8 @@
-"""Drive a resident browser through stateful Python objects.
+"""Drive a resident browser through stateful Python objects over its device daemon.
 
     import browser
 
-    b = browser.start()             # our own Edge; browser.attach() for the user's
+    b = browser.start()             # our own Edge, driven by the browser:own device daemon
     t = b.open("https://example.com")
     t.text()                        # the page's visible text, a str
     t.snapshot()                    # accessibility tree with ref ids on interactive nodes
@@ -15,65 +15,42 @@
     b.cookies("example.com")        # what the browser holds
     b.stop()
 
-A Browser is a CDP port and whose process it is; a Tab is one tab's CDP target
-id. The objects hold the handles, so two tabs live side by side with no hidden
-"current tab". The lifecycle verbs (start, attach, close, stop, status, doctor)
-stay plain functions beside them.
+The browser is owned by an independent device daemon (device identity
+``browser:own``), not by this client: closing a facade connection leaves the
+daemon and its browser running. A Browser is one daemon client connection; a
+Tab is one CDP target id. The objects hold the handles, so two tabs live side
+by side with no hidden "current tab".
 
 A command call carries JSON, so a function that answers with an object is
 refused there and named as something to use in PTC (`run_code`), where the
 answer stays the object itself.
 """
 
+import asyncio
 import json
 import os
 import shutil
-import socket
 import subprocess
+import threading
 
-#: Where the driver and the lifecycle script sit: this package's own directory.
+from gongga_device.errors import DeviceError
+from gongga_device.manager import submit_close
+from gongga_device.client import SyncDeviceClient, wait_closed
+from gongga_device.registry import paths_for, public_record, read_record, record_live
+
+#: Where the lifecycle script sits: this package's own directory.
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME_DIR = os.environ.get(
     "BROWSER_HOME", os.path.join(os.path.expanduser("~"), ".agents", "browser")
 )
-PORT_FILE = os.path.join(HOME_DIR, "port")
-MODE_FILE = os.path.join(HOME_DIR, "mode")
+DEVICE = "browser:own"
+ADAPTER_SPEC = "skills.browser.adapter:BrowserAdapter"
+
+WRITE_METHODS = frozenset({"open", "goto", "click", "type", "press", "seed"})
 
 
 class Refused(RuntimeError):
-    """The browser or its driver refused, said in one line."""
-
-
-def _uv(script, arguments):
-    """Run browse.py under uv, captured, and answer its JSON line.
-
-    # Invariant
-
-    The child's stdout is captured, never inherited: inside the PTC kernel fd 1
-    is the protocol stream, and a driver's output leaking there would corrupt
-    the frame. Only the last JSON line is the answer; a refusal is its stderr.
-    """
-    uv = shutil.which("uv")
-    if uv is None:
-        raise Refused("no uv on PATH; install it from https://docs.astral.sh/uv/")
-    done = subprocess.run(
-        [uv, "run", "--quiet", os.path.join(HERE, script), *arguments],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if done.returncode != 0:
-        raise Refused(
-            done.stderr.strip()
-            or done.stdout.strip()
-            or f"{script} exited {done.returncode}"
-        )
-    lines = [line for line in done.stdout.splitlines() if line.strip()]
-    try:
-        return json.loads(lines[-1])
-    except (IndexError, ValueError):
-        raise Refused(f"{script} printed no JSON: {done.stdout[:200]!r}") from None
+    """The browser or its daemon refused, said in one line."""
 
 
 def _lifecycle(verb, *rest):
@@ -101,91 +78,189 @@ def _lifecycle(verb, *rest):
     return text
 
 
-def _recorded():
-    """The (port, mode) start/attach recorded, or None."""
-    try:
-        with open(PORT_FILE, encoding="utf-8") as handle:
-            port = int(handle.read().strip())
-    except (OSError, ValueError):
-        return None
-    try:
-        with open(MODE_FILE, encoding="utf-8") as handle:
-            mode = handle.read().strip() or "own"
-    except OSError:
-        mode = "own"
-    return port, mode
+def _await(coro):
+    """Run a coroutine to completion from any calling thread, loop or not."""
+    box = {}
+
+    def runner():
+        try:
+            box["value"] = asyncio.run(coro)
+        except BaseException as exc:
+            box["error"] = exc
+
+    thread = threading.Thread(target=runner)
+    thread.start()
+    thread.join()
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
 
 
-def _listening(port):
-    try:
-        with socket.create_connection(("127.0.0.1", port), 1):
-            return True
-    except OSError:
-        return False
+def _refused_from(error):
+    data = getattr(error, "data", None)
+    if isinstance(data, dict) and data.get("holder") is not None:
+        reason = data.get("reason", "lease_required")
+        return Refused(f"{reason}: {error.message}; holder={json.dumps(data['holder'], ensure_ascii=False)}")
+    return Refused(str(getattr(error, "message", error)))
 
 
 def start():
-    """Start the browser this skill owns (or find one already up) and answer it."""
-    _lifecycle("start")
-    recorded = _recorded()
-    if recorded is None:
-        raise Refused("start answered and no port was recorded")
-    return Browser(*recorded)
+    """Start (or attach to) the browser:own device daemon and answer a Browser."""
+    browser = Browser(mode="own")
+    browser._ensure_client()
+    attached = browser._request_raw("attach", attach=True)
+    state = attached.get("state") or {}
+    browser.port = state.get("port")
+    return browser
 
 
 def attach(port=None):
-    """Drive the browser the user is already running, with its consent."""
-    _lifecycle("attach", port)
-    recorded = _recorded()
-    if recorded is None:
-        raise Refused("attach answered and no port was recorded")
-    return Browser(*recorded)
+    """Attach to the user's running browser (not wired to the device daemon yet)."""
+    raise Refused(
+        "attach mode is not wired to the browser device daemon yet; "
+        "browser.start() drives this skill's own browser"
+    )
 
 
 def status():
-    """Whether a browser is up, on which port, and whether it is ours."""
-    recorded = _recorded()
-    if recorded is None:
-        return {"up": False, "port": None, "mode": None}
-    port, mode = recorded
-    return {"up": _listening(port), "port": port, "mode": mode}
+    """Whether the browser:own daemon is up, its browser port, and daemon facts."""
+    paths = paths_for(DEVICE)
+    record = read_record(paths)
+    live = record_live(record)
+    up = bool(live and record.get("state") == "ready")
+    port = None
+    if up:
+        try:
+            with SyncDeviceClient.open(
+                DEVICE, create=False, client_label="browser-status"
+            ) as client:
+                state = client.attach().get("state") or {}
+                port = state.get("port")
+        except DeviceError:
+            port = None
+    return {
+        "up": up,
+        "port": port,
+        "mode": "own" if up else None,
+        "device": DEVICE,
+        "daemon": public_record(record) if live else None,
+    }
 
 
 def doctor():
-    """Whether this machine can be driven at all: a browser, uv, a port where one is due."""
+    """Whether this machine can be driven at all: a browser, uv, bash."""
     return _lifecycle("doctor")
 
 
 def stop():
-    """Stop the browser this skill started; one it merely attached to is left alone."""
-    return _lifecycle("stop")
+    """Close the device daemon (stopping its owned browser) and clean up."""
+    try:
+        record = submit_close(DEVICE)
+        if record.get("state") == "stopping":
+            _await(wait_closed(DEVICE))
+    except DeviceError as exc:
+        raise _refused_from(exc) from None
+    _lifecycle("stop")
+    return "browser device daemon and its owned browser stopped"
 
 
 def close(profile=None):
-    """Close a browser this skill did not start, the way a person does."""
-    return _lifecycle("close", profile)
+    """Close the device daemon and the browser it started."""
+    return stop()
 
 
 class Browser:
-    """A browser, by the CDP port it answers on and whose process it is."""
+    """A browser client connection to the browser:own device daemon."""
 
-    def __init__(self, port, mode="own"):
+    def __init__(self, port=None, mode="own"):
         self.port = port
         self.mode = mode
+        self._client = None
+        self._lease_token = None
 
     def __repr__(self):
         return f"Browser(port={self.port}, mode={self.mode!r})"
 
-    def _call(self, *words):
-        return _uv("browse.py", ["--port", str(self.port), *words])
+    def _ensure_client(self):
+        if self._client is None:
+            try:
+                client = SyncDeviceClient.open(
+                    DEVICE,
+                    adapter=ADAPTER_SPEC,
+                    client_label="browser-facade",
+                    create=True,
+                )
+            except DeviceError as exc:
+                raise _refused_from(exc) from None
+            self._client = client
+        return self._client
+
+    def _request_raw(self, method, attach=False, params=None, lease_token=None):
+        client = self._ensure_client()
+        try:
+            if attach:
+                return client.attach()
+            return client.request(method, params or {}, lease_token=lease_token)
+        except DeviceError as exc:
+            raise _refused_from(exc) from None
+
+    def _request(self, method, params=None):
+        return self._request_raw(method, params=params)
+
+    def _write(self, method, params):
+        self._ensure_client()
+        if self._lease_token is None:
+            result = self.acquire_lease()
+            if not result.get("granted"):
+                holder = result.get("holder")
+                reason = result.get("reason", "lease_held")
+                raise Refused(
+                    f"{reason}: {result.get('message', 'lease refused')}; "
+                    f"holder={json.dumps(holder, ensure_ascii=False)}"
+                )
+            self._lease_token = result.get("token") or self._client.lease_token
+        return self._request_raw(
+            method, params=params, lease_token=self._lease_token
+        )
+
+    def acquire_lease(self, metadata=None):
+        """Acquire the single-writer lease on this connection; returns daemon facts."""
+        client = self._ensure_client()
+        try:
+            result = client.acquire_lease(
+                metadata or {"label": "browser-facade", "pid": os.getpid()}
+            )
+        except DeviceError as exc:
+            raise _refused_from(exc) from None
+        if result.get("granted"):
+            self._lease_token = result["token"]
+        return result
+
+    def release_lease(self):
+        """Release the write lease held by this connection."""
+        if self._client is None:
+            return {"released": False, "reason": "not_connected"}
+        try:
+            result = self._client.release_lease(self._lease_token)
+        except DeviceError as exc:
+            raise _refused_from(exc) from None
+        self._lease_token = None
+        return result
+
+    def disconnect(self):
+        """Close only this facade's daemon connection; the daemon keeps running."""
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+        self._lease_token = None
 
     def open(self, url):
         """Open a url in a new tab and answer that Tab."""
-        return Tab(self, self._call("open", url))
+        return Tab(self, self._write("open", {"url": url}))
 
     def tabs(self):
         """Every open tab, each a Tab."""
-        return [Tab(self, row) for row in self._call("tabs")["tabs"]]
+        return [Tab(self, row) for row in self._request("tabs")["tabs"]]
 
     def tab(self, url):
         """The first tab whose url contains `url`."""
@@ -196,28 +271,26 @@ class Browser:
 
     def cookies(self, domain=None):
         """The cookies this browser holds, all of them or only `domain`'s."""
-        return self._call("cookies", *([domain] if domain else []))["cookies"]
+        return self._request("cookies", {"domain": domain})["cookies"]
 
     def sniff(self, domain=None, out_path=None):
         """Copy this browser's cookies to a jar file; reading only, nothing is cleared."""
-        words = (
-            ["sniff"]
-            + (["--domain", domain] if domain else [])
-            + (["--out", out_path] if out_path else [])
-        )
-        return self._call(*words)["path"]
+        return self._request(
+            "sniff", {"domain": domain, "out": out_path}
+        )["path"]
 
     def seed(self, source=None):
         """Put a jar file's cookies into this browser; the answer is how many."""
-        return self._call("seed", *(["--from", source] if source else []))["count"]
+        return self._write("seed", {"source": source})["count"]
 
     def stop(self):
-        """Stop the browser this skill started; one attached is left alone."""
+        """Stop the device daemon and the browser it started."""
+        self.disconnect()
         return stop()
 
     def close(self, profile=None):
-        """Close a browser this skill did not start, the way a person does."""
-        return close(profile)
+        """Close the device daemon and the browser it started."""
+        return self.stop()
 
 
 class Tab:
@@ -225,24 +298,34 @@ class Tab:
 
     def __init__(self, browser, answer):
         self._browser = browser
-        self._target = answer["target"]
-        self.url = answer.get("url", "")
-        self.title = answer.get("title", "")
+        if isinstance(answer, str):
+            self._target = answer
+            self.url = ""
+            self.title = ""
+        else:
+            self._target = answer["target"]
+            self.url = answer.get("url", "")
+            self.title = answer.get("title", "")
         self.changed = False
         self.changes = {}
 
     def __repr__(self):
         return f"Tab(url={self.url!r}, title={self.title!r})"
 
-    def _call(self, *words):
-        answer = self._browser._call("--target", self._target, *words)
+    def _call(self, method, params=None):
+        params = dict(params or {})
+        params["target"] = self._target
+        if method in WRITE_METHODS:
+            answer = self._browser._write(method, params)
+        else:
+            answer = self._browser._request(method, params)
         self.url = answer.get("url", self.url)
         self.title = answer.get("title", self.title)
         return answer
 
     def goto(self, url):
         """Navigate this tab to a url; the tab stays the same object."""
-        self._call("goto", url)
+        self._call("goto", {"url": url})
         return self
 
     def text(self):
@@ -251,7 +334,7 @@ class Tab:
 
     def html(self, out_path=None):
         """The raw html of the tab, written to a file; the answer is the path."""
-        return self._call("html", *(["--out", out_path] if out_path else []))["path"]
+        return self._call("html", {"out": out_path})["path"]
 
     def snapshot(self, box=False):
         """The compact accessibility tree: [{role, name?, ref?, children?, box?}, ...].
@@ -260,34 +343,34 @@ class Tab:
         that DOM node lives in this tab. With `box=True` each ref entry also
         carries `box` in viewport CSS pixels.
         """
-        return self._call("snapshot", *(["--box"] if box else []))["tree"]
+        return self._call("snapshot", {"box": box})["tree"]
 
     def find(self, text=None):
         """Snapshot nodes containing `text` (all interactive nodes when omitted).
 
         Each item is `{"ref", "role", "name", "text", "context"}` plus `"href"` on links.
         """
-        return self._call("find", *([text] if text is not None else []))["matches"]
+        return self._call("find", {"text": text})["matches"]
 
     def click(self, target):
         """Click a ref from snapshot/find or a css selector; returns self, with `changed` and `changes` set."""
-        answer = self._call("click", target)
+        answer = self._call("click", {"element": target})
         self.changed = answer.get("changed", False)
         self.changes = answer.get("changes", {})
         return self
 
     def type(self, target, text):
         """Fill a ref from snapshot/find or a css selector with `text`; returns self with `changed`/`changes`."""
-        answer = self._call("type", target, text)
+        answer = self._call("type", {"element": target, "text": text})
         self.changed = answer.get("changed", False)
         self.changes = answer.get("changes", {})
         return self
 
     def press(self, key):
         """Press one key: `Enter`, `Control+L`, ..."""
-        self._call("press", key)
+        self._call("press", {"key": key})
         return self
 
     def shot(self, scale=1.0):
         """A screenshot of the tab; the answer is the image path."""
-        return self._call("shot", "--scale", str(scale))["image"]
+        return self._call("shot", {"scale": scale})["image"]
