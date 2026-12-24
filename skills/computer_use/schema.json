@@ -1,5 +1,17 @@
 {
   "functions": {
+    "start": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "status": {
+      "type": "object",
+      "properties": {},
+      "harness_control": true,
+      "unescape": "/output"
+    },
     "doctor": {
       "type": "object",
       "properties": {},
@@ -41,11 +53,12 @@
     "click": {
       "type": "object",
       "properties": {
+        "id": {},
         "x": {
-          "type": "integer"
+          "type": "number"
         },
         "y": {
-          "type": "integer"
+          "type": "number"
         },
         "double": {
           "type": "boolean"
@@ -53,11 +66,36 @@
         "right": {
           "type": "boolean"
         },
-        "window": {}
+        "window": {},
+        "coordinate_space": {
+          "type": "string"
+        }
+      },
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "invoke": {
+      "type": "object",
+      "properties": {
+        "id": {}
       },
       "required": [
-        "x",
-        "y"
+        "id"
+      ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "set_value": {
+      "type": "object",
+      "properties": {
+        "id": {},
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
       ],
       "harness_control": true,
       "unescape": "/output"
@@ -65,7 +103,9 @@
     "type_text": {
       "type": "object",
       "properties": {
-        "text": {},
+        "text": {
+          "type": "string"
+        },
         "window": {}
       },
       "required": [
@@ -77,7 +117,9 @@
     "key": {
       "type": "object",
       "properties": {
-        "combo": {},
+        "combo": {
+          "type": "string"
+        },
         "window": {}
       },
       "required": [
@@ -94,6 +136,12 @@
       "required": [
         "window"
       ],
+      "harness_control": true,
+      "unescape": "/output"
+    },
+    "close": {
+      "type": "object",
+      "properties": {},
       "harness_control": true,
       "unescape": "/output"
     }

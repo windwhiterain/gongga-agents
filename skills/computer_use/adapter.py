@@ -84,8 +84,20 @@ def _make_uia_handlers(mod, on_window_event, on_focus_event):
         _com_interfaces_ = [mod.IUIAutomationFocusChangedEventHandler]
 
         def HandleFocusChangedEvent(self, sender):
+            info = {}
             with contextlib.suppress(Exception):
-                on_focus_event()
+                hwnd = int(sender.CurrentNativeWindowHandle or 0)
+                root_hwnd = int(cuwin.user32.GetAncestor(hwnd, 2)) if hwnd else 0
+                info = {
+                    "nativeHwnd": hwnd,
+                    "topLevelHwnd": root_hwnd or hwnd,
+                    "name": sender.CurrentName or "",
+                    "type": cuwin.CONTROL_TYPES.get(
+                        int(sender.CurrentControlType), "Unknown"
+                    ),
+                }
+            with contextlib.suppress(Exception):
+                on_focus_event(info)
             return 0
 
     return EventHandler(), FocusHandler()
@@ -174,17 +186,33 @@ class DesktopAdapter(ResourceAdapter):
         finally:
             self._reconcile_queued = False
 
-    def _on_focus_event(self):
+    def _on_focus_event(self, element_info):
         if self.loop is None:
             return
-        self.loop.call_soon_threadsafe(lambda: self._schedule(self._emit_focus()))
+        self.loop.call_soon_threadsafe(
+            lambda: self._schedule(self._emit_focus(element_info))
+        )
 
-    async def _emit_focus(self):
+    async def _emit_focus(self, element_info):
         if self._closed or self.uia is None:
             return
-        focused = cuwin.foreground()
-        self.windows_cache[focused["hwnd"]] = focused
-        await self.emit("focus_changed", {"window": focused})
+        foreground = cuwin.foreground()
+        focused = None
+        for row in cuwin.list_windows():
+            if row["hwnd"] == element_info.get("topLevelHwnd"):
+                focused = row
+                break
+        if focused is None:
+            focused = foreground
+        self.windows_cache[foreground["hwnd"]] = foreground
+        await self.emit(
+            "focus_changed",
+            {
+                "window": focused,
+                "foreground": foreground,
+                "element": element_info,
+            },
+        )
 
     def _input_facts(self):
         return self.sampler.facts()

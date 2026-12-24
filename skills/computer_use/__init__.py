@@ -36,7 +36,7 @@ import os
 import sys
 import threading
 
-from gongga_device.client import SyncDeviceClient, wait_closed
+from gongga_device.client import SyncDeviceClient
 from gongga_device.errors import DeviceError
 from gongga_device.manager import submit_close
 from gongga_device.registry import paths_for, public_record, read_record, record_live
@@ -91,12 +91,71 @@ def _refused_from(error):
     return Refused(message, data=data, code=code)
 
 
+async def _wait_record_gone(stopped_pid):
+    # The daemon removes its own record inside shutdown cleanup, checked by identity.
+    paths = paths_for(DEVICE)
+    while True:
+        record = read_record(paths)
+        if record is None or record.get("pid") != stopped_pid:
+            return True
+        await asyncio.sleep(0.05)
+
+
+def _open_exit_handle(pid):
+    if not _IS_WINDOWS or not pid:
+        return None
+    import ctypes
+    from ctypes import wintypes as wt
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, int(pid))
+    return handle or None
+
+
+def _wait_process_exit(handle):
+    if handle is None:
+        return
+    import ctypes
+    from ctypes import wintypes as wt
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, wt.DWORD]
+    kernel32.WaitForSingleObject.restype = wt.DWORD
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    try:
+        kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _close_daemon():
-    record = submit_close(DEVICE)
-    stopped_pid = record.get("pid")
-    if record.get("state") == "stopping":
-        _await(wait_closed(DEVICE))
-    return {"device": DEVICE, "state": "stopped", "closedPid": stopped_pid}
+    paths = paths_for(DEVICE)
+    current = read_record(paths)
+    pid = current.get("pid") if current else None
+    handle = _open_exit_handle(pid)
+    try:
+        record = submit_close(DEVICE)
+        stopped_pid = record.get("pid")
+        if record.get("state") == "stopping" and stopped_pid is not None:
+            _await(_wait_record_gone(stopped_pid))
+            _wait_process_exit(handle)
+            handle = None
+        else:
+            _wait_process_exit(handle)
+            handle = None
+        return {"device": DEVICE, "state": "stopped", "closedPid": stopped_pid or pid}
+    finally:
+        if handle is not None:
+            _close_handle_only(handle)
+
+
+def _close_handle_only(handle):
+    import ctypes
+
+    ctypes.windll.kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    ctypes.windll.kernel32.CloseHandle(handle)
 
 
 def _default():
@@ -344,6 +403,9 @@ class Desktop:
     def subscribe(self, events):
         return self._ensure_client().subscribe(events)
 
+    def next_event(self):
+        return self._ensure_client().next_event()
+
     def disconnect(self):
         if self._client is not None:
             self._client.close()
@@ -471,11 +533,10 @@ class Window:
             if write
             else self._desktop._request(method, params)
         )
-        self.last = answer
-        self.changed = bool(answer.get("changed"))
-        self.changes = answer.get("diff")
-        if "title" in answer and answer["title"]:
-            self.title = answer["title"]
+        if write:
+            self.last = answer
+            self.changed = bool(answer.get("changed"))
+            self.changes = answer.get("diff")
         return answer
 
     def tree(self, depth=5, limit=150):
