@@ -1,6 +1,6 @@
 ---
 name: clean-disk
-description: Windows 全量磁盘清理，一次清掉临时文件、浏览器/应用/编辑器缓存、崩溃转储、Windows 更新残留、DISM 组件、包管理器缓存和所有盘回收站；加 project_root 可顺带清理指定代码根内的 target/node_modules 等构建产物。用户说"清理 C 盘/磁盘空间不足/系统垃圾/清理缓存/clean disk/释放磁盘空间"时使用。只删可自动重建的内容，不用于删除个人文件、聊天记录或卸载软件。
+description: Windows 全量磁盘清理，一次清掉临时文件、崩溃转储、cargo git checkouts、Windows 更新残留、DISM 组件、系统级缓存和所有盘回收站；加 project_root 可顺带清理指定代码根内的 target/node_modules 等构建产物。用户说"清理 C 盘/磁盘空间不足/系统垃圾/清理缓存/clean disk/释放磁盘空间"时使用。只删可自动重建的内容，不用于删除个人文件、聊天记录或卸载软件。
 ---
 
 # Windows 全量磁盘清理
@@ -34,7 +34,7 @@ exec(id="/clean-disk/1", wait=30000)
 
 ## 何时用 / 不要用来干什么
 
-- 用：C 盘/系统盘红了、Temp 几十万小文件、包管理器缓存膨胀、更新残留、想回收空间；
+- 用：C 盘/系统盘红了、Temp 几十万小文件、更新残留、想回收空间；
   用户明确给出代码根（如 `C:\resource`）并要求清 Rust `target`/`node_modules` 时，
   走 `project_root`。
 - 不要用：删 Downloads 里的安装包、清微信/QQ/Telegram 聊天文件、卸载软件、
@@ -83,8 +83,8 @@ exec(id="/clean-disk/1", wait=30000)
 
 每一段都打印上一步耗时，用来分辨「这一步慢」和「这一步挂了」。
 
-4. 浏览器/IDE/Teams/Slack/Discord/JetBrains **运行中时对应缓存自动跳过**。
-   提示用户关掉后重跑即可，**不要强杀进程**。
+4. 脚本只留量得到油水的项（见「覆盖面」）。清完仍不够时走上面的「归因」与 `find_forgotten`，
+   不要再去翻浏览器/IDE 那些边角。
 
 ## 项目构建产物（project_root）
 
@@ -239,30 +239,31 @@ run_skill(id="clean-disk", cmd={"name": "find_forgotten", "args": {"min_mb": 500
 | 清（可重建） | 永不碰 |
 | --- | --- |
 | Temp/TMP、Windows\Temp、Prefetch | Downloads/文档/桌面等个人文件 |
-| 浏览器缓存白名单（Cache/Code Cache/GPUCache/Shader/CacheStorage 等） | 浏览器 Preferences/密码/Cookies/History/Local Storage/扩展 |
-| 包管理器缓存（npm/pnpm/yarn/bun/uv/pip/NuGet/go/conda/composer/pub/gradle/maven/deno/poetry） | 项目内 `target`/`node_modules`/`.gradle`（**默认不扫**；仅当用户显式传 `project_root` 时在指定根内按标记删除）；**`~/.cargo/registry` 永不清理**——这台机器靠它做 `--offline` 构建与 `--locked` 安装，用户有明令 |
+| `~/.cargo/git/checkouts` | 浏览器 Preferences/密码/Cookies/History/Local Storage/扩展 |
+| 项目内 `target`/`node_modules`（仅显式传 `project_root` 时在该根内删） | 项目内 `target`/`node_modules`/`.gradle` 默认不扫；**`~/.cargo/registry` 永不清理**——这台机器靠它做 `--offline` 构建与 `--locked` 安装，用户有明令 |
 | Windows 更新下载缓存、Delivery Optimization、DISM StartComponentCleanup | `Windows\Installer`、`ProgramData\Package Cache`（删了无法修复/卸载软件） |
 | 内存/小型转储、WER、CBS/WindowsUpdate/DISM 日志 | 事件日志（有诊断/审计价值） |
 | `$WINDOWS.~BT/~WS`、`Windows.old` | 系统还原点/卷影副本（回退能力） |
-| 缩略图/图标/着色器/RDP 位图缓存 | `hiberfil.sys`/`pagefile.sys`（改变休眠/虚拟内存行为） |
-| Docker build cache、停止的容器与悬空镜像（`prune -af`） | Docker **卷**（可能是数据库数据） |
-| 所有固定盘回收站 | 微信/QQ/Telegram 等聊天记录与接收文件 |
+| 所有固定盘回收站 | 微信/QQ/Telegram 等聊天记录与接收文件、Docker 卷（可能是数据库数据）、`hiberfil.sys`/`pagefile.sys`（改变休眠/虚拟内存行为） |
 
 用户如果明确要求越过右列（例如关休眠、清还原点、删 Windows.old 之外的东西），
 单独说明后果并让他显式确认，不要改脚本默认行为。
 
 ## 覆盖面
 
-- **浏览器**：Edge/Chrome/Brave/Vivaldi/Yandex/Whale（动态枚举 `Default`/`Profile *`/
-  `System Profile`/`Guest Profile`，含 Beta/Dev 通道）、Opera（直接 profile 根）、
-  Firefox（Roaming+Local 双根，cache2/startupCache/shader-cache/OfflineCache）。
-- **Electron 应用**：Teams 经典版与 2.x（`MSTeams_8wekyb3d8bbwe`）、Slack、Discord。
-- **编辑器**：VS Code、Trae、CodeBuddy、Cursor、Windsurf（Cache/CachedData/Code Cache/
-  GPUCache/logs）、Zed（只 logs）、JetBrains 全家（caches/log/tmp，IDE 运行中跳过）。
-- **系统**：Temp、Prefetch、WER（用户+系统）、MEMORY.DMP/Minidump/LiveKernelReports、
+- **用户级**：Temp/TMP、CrashDumps。
+- **工具链**：`~/.cargo/git/checkouts`（`~/.cargo/registry` 永不碰）。
+- **系统**（需管理员）：Windows\Temp、Prefetch、WER、MEMORY.DMP/Minidump/LiveKernelReports、
   CBS/WindowsUpdate/DISM 日志、SoftwareDistribution\Download（停 wuauserv/bits）、
   Delivery Optimization（优先用 `Delete-DeliveryOptimizationCache` cmdlet）、
-  FontCache（停服务后清）、升级残留目录、DISM StartComponentCleanup、全固定盘回收站。
+  FontCache（停服务后清）、升级残留目录（默认只报告）、DISM StartComponentCleanup、
+  全固定盘回收站。
+- **项目构建产物**：仅 `project_root` 指定时（见上表）。
+
+2026-12-24 删掉了实测**没有油水**的项：浏览器缓存、Electron 应用缓存、编辑器/IDE 缓存、
+GPU 着色器缓存、外壳缓存（INetCache/WebCache/Explorer 缩略图/RDP）、包管理器官方清理
+命令（npm/pnpm/yarn/bun/uv/pip/dotnet/go/conda/composer/dart）、各语言空目录和 Docker
+prune。它们在多轮实跑里每次只清出 0 B 或几 MB，却占了 380 s 里的绝大部分。
 
 ## 实现上几个不显然的地方
 
@@ -284,9 +285,6 @@ run_skill(id="clean-disk", cmd={"name": "find_forgotten", "args": {"min_mb": 500
 本脚本每项都算 `before - after`（残留即占用文件），最终再以**固定盘可用空间前后差值**
 作为权威数字汇总，两项都打印。
 
-包管理器 CLI 的缓存也是同一套算法：`-CacheDir` 给静态路径，`-CacheDirQueryArguments`
-则**问工具自己**（`uv cache dir`、`pnpm store path`、`pip cache dir`、`npm config get cache`）——
-猜路径会猜错，猜错就等于这一项没有计量（uv 一次能清掉几个 GB，在汇总里曾经是隐形的）。
 DISM 自己释放的量仍然只体现在盘差值里。
 
 ### 升级残留：默认只报告，要删必须点名
@@ -323,7 +321,7 @@ Win11 22621 的五种 flags/前缀组合全部返回 `win32=145 ERROR_DIR_NOT_EM
 
 `Clear-RecycleBin` 在长路径 / 几十万文件的 bin 上会抛
 `Win32Exception: The system cannot find the path specified`，而调用方吞掉异常后**照报成功**；
-实测 68 GiB / 45 万文件时它还会挂死十几分钟不返回。现在第 11 步按 SID 目录走
+实测 68 GiB / 45 万文件时它还会挂死十几分钟不返回。现在回收站那一步按 SID 目录走
 `Clear-Folder` 的 robocopy 镜像，并**再量一次**残留：
 
 - DryRun 打印每个 SID 的大小与文件数（以前只有一句「将清空」，实际占用要另外去扫）。

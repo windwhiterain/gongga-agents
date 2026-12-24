@@ -21,22 +21,16 @@
         表示结果：0 = 每一项都清完或本来就不存在；1 = 有项目失败、残留或被占用
 
     清理范围（全部默认执行）：
-      用户级  Temp/TMP、CrashDumps、SquirrelTemp、RailCrashReport、用户 WER
-      着色器  D3DSCache、NVIDIA/AMD/Intel 着色器缓存
-      浏览器  Edge/Chrome/Brave/Vivaldi/Opera/Yandex/Whale（动态枚举所有 Profile，
-              仅删缓存白名单）、Firefox（cache2/startupCache/shader-cache）
-      应用    Teams 经典版/2.x、Slack、Discord（仅缓存白名单）
-      编辑器  VS Code/Trae/CodeBuddy/Cursor/Windsurf（Cache/CachedData/GPUCache/logs）、
-              Zed logs、JetBrains 全家（caches/log/tmp）
-      外壳    IE 遗留 INetCache/WebCache、资源管理器缩略图图标缓存、RDP 位图缓存
-      包管理  npm/pnpm/yarn/bun/uv/pip/dotnet(NuGet)/go/conda/composer/dart(pub)
-              官方清理命令；cargo/gradle/maven/poetry/pip/deno 等已知缓存目录
-      Docker  builder prune -af、system prune -af（不删卷）
+      用户级  Temp/TMP、CrashDumps
+      缓存    ~/.cargo/git/checkouts（~/.cargo/registry 永不清理：本机靠它 --offline）
       系统级  Windows\Temp、Prefetch、系统 WER、MEMORY.DMP/Minidump/LiveKernelReports、
               CBS/WindowsUpdate/DISM 日志、Windows 更新下载缓存（停 wuauserv/bits 后清）、
               Delivery Optimization 缓存、字体缓存（停 FontCache 后清）、
               $WINDOWS.~BT/~WS、Windows.old、DISM StartComponentCleanup
       收尾    清空所有固定盘回收站
+
+    只留量得到油水的项：浏览器/编辑器/GPU 着色器/包管理器官方清理命令/外壳缓存
+    在实测里每轮只清出 0 B 或几 MB，已删除（2026-12-24）。
 
     永不清理（不是"可选"，是边界）：
       个人文件（Downloads/文档/桌面）、浏览器配置/密码/历史/Cookie/Local Storage、
@@ -44,9 +38,6 @@
       hiberfil.sys/pagefile.sys、系统还原点与卷影副本、事件日志、Docker 卷、
       各项目内的 target/node_modules 等构建产物（默认不扫；只有显式传入
       -ProjectRoot 时才在指定代码根内删除，不做通用全盘扫描）。
-
-    浏览器、编辑器、Teams/Slack/Discord 正在运行时对应项目自动跳过
-    （运行中删缓存可能损坏配置），关闭后重跑即可，不会强杀进程。
 
 .PARAMETER DryRun
     预览模式：只统计、列计划、检查占用情况，不做任何删除/服务变更/提权。
@@ -178,14 +169,6 @@ function Write-Sub {
     param([string]$Text)
     Write-Host ""
     Write-Host "-- $Text --" -ForegroundColor DarkCyan
-}
-
-function Test-ProcessRunning {
-    param([string[]]$Names)
-    foreach ($n in $Names) {
-        if (Get-Process -Name $n -ErrorAction SilentlyContinue) { return $true }
-    }
-    return $false
 }
 
 function Get-FolderSize {
@@ -385,18 +368,6 @@ function Clear-Folder {
     }
 }
 
-function Clear-ChildFolders {
-    <# 清空某目录下每个子目录的内容（保留根目录散落文件，如 deno_history.txt）。#>
-    param([string]$Path, [string]$LabelPrefix)
-    if (-not (Test-Path -LiteralPath $Path)) {
-        Write-Host ("  [跳过] {0} - 不存在" -f $LabelPrefix) -ForegroundColor DarkGray
-        return
-    }
-    Get-ChildItem -LiteralPath $Path -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
-        Clear-Folder -Path $_.FullName -Label ("$LabelPrefix\$($_.Name)")
-    }
-}
-
 function Remove-FilesByPattern {
     param([string]$Folder, [string]$Pattern, [string]$Label)
     if (-not (Test-Path -LiteralPath $Folder)) {
@@ -419,97 +390,6 @@ function Remove-FilesByPattern {
     $freed = $bytes - $leftBytes
     $script:totalFreed += $freed
     Write-Host ("  [完成] {0} - {1}" -f $Label, (Format-Size $freed)) -ForegroundColor Cyan
-}
-
-function Get-CacheCommandDirs {
-    <# 问包管理器自己"缓存在哪"：猜路径会猜错，猜错就等于没有计量。 #>
-    param([string]$Exe, [string[]]$QueryArguments)
-    $cmd = Get-Command $Exe -ErrorAction SilentlyContinue
-    if (-not $cmd) { return @() }
-    $out = & $cmd.Source @QueryArguments 2>$null | Select-Object -First 1
-    if ($out -and (Test-Path -LiteralPath ([string]$out))) { return @([string]$out) }
-    return @()
-}
-
-function Invoke-CacheCommand {
-    <# 调用包管理器自带清理命令；能给缓存目录时按前后差值记实际释放量。#>
-    param(
-        [Parameter(Mandatory = $true)][string]$Exe,
-        [Parameter(Mandatory = $true)][string[]]$Arguments,
-        [Parameter(Mandatory = $true)][string]$Label,
-        [string[]]$CacheDir,
-        [string[]]$CacheDirQueryArguments
-    )
-    $cmd = Get-Command $Exe -ErrorAction SilentlyContinue
-    if (-not $cmd) {
-        Write-Host ("  [跳过] {0} - 未安装" -f $Label) -ForegroundColor DarkGray
-        return
-    }
-    $dirs = @($CacheDir)
-    if ($CacheDirQueryArguments) {
-        $dirs += @(Get-CacheCommandDirs -Exe $Exe -QueryArguments $CacheDirQueryArguments)
-    }
-    [long]$beforeBytes = 0
-    foreach ($cd in $dirs) { if ($cd) { $beforeBytes += Get-FolderSize $cd } }
-    if ($DryRun) {
-        if ($beforeBytes -gt 0) {
-            Write-Host ("  [预览] {0} = {1} - 将执行: {2} {3}" -f $Label, (Format-Size $beforeBytes), $Exe, ($Arguments -join ' ')) -ForegroundColor Yellow
-        } else {
-            Write-Host ("  [预览] {0} - 将执行: {1} {2}" -f $Label, $Exe, ($Arguments -join ' ')) -ForegroundColor Yellow
-        }
-        return
-    }
-    Write-Host ("  [执行] {0} - {1} {2} ..." -f $Label, $Exe, ($Arguments -join ' ')) -ForegroundColor Cyan
-    try {
-        & $cmd.Source @Arguments 2>&1 | Out-Null
-        $code = $LASTEXITCODE
-        if ($code -ne 0) {
-            Write-Host ("         退出码 {0}（不影响后续清理）" -f $code) -ForegroundColor Yellow
-            $script:warnCount++
-        }
-    } catch {
-        Write-Host ("         执行失败: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
-        $script:warnCount++
-    }
-    if ($beforeBytes -gt 0) {
-        [long]$afterBytes = 0
-        foreach ($cd in $dirs) { if ($cd) { $afterBytes += Get-FolderSize $cd } }
-        [long]$freed = $beforeBytes - $afterBytes
-        if ($freed -lt 0) { $freed = 0 }
-        $script:totalFreed += $freed
-        Write-Host ("         实际释放 {0}（{1} -> {2}）" -f (Format-Size $freed), (Format-Size $beforeBytes), (Format-Size $afterBytes)) -ForegroundColor Cyan
-    } else {
-        # 沉默等于「没计量」：说清楚是空还是路径没找到，否则这一项在汇总里永远隐形
-        Write-Host ("         未计量：缓存目录为空或不在预期位置（{0}）" -f (($dirs | Where-Object { $_ }) -join '; ')) -ForegroundColor DarkGray
-    }
-}
-
-function Resolve-GlobRoots {
-    param([string[]]$Patterns)
-    foreach ($pat in $Patterns) {
-        Get-Item -Path $pat -ErrorAction SilentlyContinue |
-            Where-Object { $_.PSIsContainer } |
-            ForEach-Object { $_.FullName }
-    }
-}
-
-function Clear-RelativeCaches {
-    <# 对应用根目录下一组相对缓存子目录执行清空；进程运行中则整体跳过。#>
-    param(
-        [string]$Root,
-        [string]$Name,
-        [string[]]$RelativeDirs,
-        [string[]]$ProcessNames
-    )
-    if (-not (Test-Path -LiteralPath $Root)) { return }
-    if (Test-ProcessRunning $ProcessNames) {
-        Write-Host ("  [跳过] {0} - 正在运行，关闭后重跑（不强行结束进程）" -f $Name) -ForegroundColor Yellow
-        $script:skippedLocked++
-        return
-    }
-    foreach ($rel in $RelativeDirs) {
-        Clear-Folder -Path (Join-Path $Root $rel) -Label "$Name\$rel"
-    }
 }
 
 function Stop-ServicesAndInvoke {
@@ -788,7 +668,7 @@ $fixedDrives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorA
 Write-Host (" 固定盘: {0}" -f (($fixedDrives | ForEach-Object { $_.Letter }) -join ' '))
 
 # ---- 1. 用户临时文件 / 崩溃转储 ----
-Write-Section '1/11 用户临时文件与崩溃转储'
+Write-Section '1/5 用户临时文件与崩溃转储'
 
 $tempTargets = @($env:TEMP, $env:TMP) | Where-Object { $_ } |
     ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\').ToLowerInvariant() } | Select-Object -Unique
@@ -796,201 +676,16 @@ foreach ($t in $tempTargets) {
     Clear-Folder -Path $t -Label "Temp ($t)"
 }
 Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'CrashDumps') 'CrashDumps'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'SquirrelTemp') 'SquirrelTemp（Electron 更新残留）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'RailCrashReport') 'RailCrashReport'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER') '用户 WER 错误报告'
 
-# ---- 2. GPU / 着色器缓存 ----
-Write-Section '2/11 GPU 着色器缓存（自动重建）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'D3DSCache') 'D3DSCache（DirectX）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'NVIDIA\GLCache') 'NVIDIA GLCache'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'NVIDIA\DXCache') 'NVIDIA DXCache'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'NVIDIA\ComputeCache') 'NVIDIA ComputeCache'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'AMD\DxCache') 'AMD DxCache'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'AMD\GLCache') 'AMD GLCache'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Intel\ShaderCache') 'Intel ShaderCache'
-
-# ---- 3. 浏览器缓存（白名单，绝不碰配置） ----
-Write-Section '3/11 浏览器缓存（仅缓存目录，运行中跳过）'
-
-$chromiumCacheDirs = @(
-    'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache',
-    'DawnWebGPUCache', 'GrShaderCache', 'ShaderCache', 'GraphiteDawnCache',
-    'Media Cache', 'Service Worker\CacheStorage'
-)
-
-$chromiumFamilies = @(
-    @{ Name = 'Edge';    Patterns = @("$env:LOCALAPPDATA\Microsoft\Edge*\User Data");       Procs = @('msedge') }
-    @{ Name = 'Chrome';  Patterns = @("$env:LOCALAPPDATA\Google\Chrome*\User Data", "$env:LOCALAPPDATA\Chromium\User Data"); Procs = @('chrome') }
-    @{ Name = 'Brave';   Patterns = @("$env:LOCALAPPDATA\BraveSoftware\Brave-Browser*\User Data"); Procs = @('brave') }
-    @{ Name = 'Vivaldi'; Patterns = @("$env:LOCALAPPDATA\Vivaldi\User Data");               Procs = @('vivaldi') }
-    @{ Name = 'Yandex';  Patterns = @("$env:LOCALAPPDATA\Yandex\YandexBrowser\User Data"); Procs = @('browser') }
-    @{ Name = 'Whale';   Patterns = @("$env:LOCALAPPDATA\Naver\Whale\User Data");          Procs = @('whale') }
-)
-foreach ($fam in $chromiumFamilies) {
-    $roots = @(Resolve-GlobRoots $fam.Patterns)
-    if ($roots.Count -eq 0) { continue }
-    if (Test-ProcessRunning $fam.Procs) {
-        Write-Host ("  [跳过] {0} - 浏览器正在运行，关闭后重跑" -f $fam.Name) -ForegroundColor Yellow
-        $script:skippedLocked++
-        continue
-    }
-    foreach ($root in $roots) {
-        $profiles = @(Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' -or $_.Name -eq 'System Profile' -or $_.Name -eq 'Guest Profile' })
-        foreach ($pf in $profiles) {
-            foreach ($cd in $chromiumCacheDirs) {
-                Clear-Folder -Path (Join-Path $pf.FullName $cd) -Label ("$($fam.Name)\$($pf.Name)\$cd")
-            }
-        }
-    }
-}
-
-# Opera 系（Roaming/Local 下的直接 profile 根，无 User Data 层）
-foreach ($opRoot in @(Resolve-GlobRoots @("$env:APPDATA\Opera Software\Opera*", "$env:LOCALAPPDATA\Opera Software\Opera*"))) {
-    Clear-RelativeCaches -Root $opRoot -Name "Opera\$(Split-Path $opRoot -Leaf)" -RelativeDirs $chromiumCacheDirs -ProcessNames @('opera')
-}
-
-# Firefox（Roaming 与 Local 下都枚举 profile）
-if (Test-ProcessRunning @('firefox')) {
-    Write-Host '  [跳过] Firefox - 正在运行，关闭后重跑' -ForegroundColor Yellow
-    $script:skippedLocked++
-} else {
-    $ffCacheDirs = @('cache2', 'startupCache', 'shader-cache', 'OfflineCache')
-    foreach ($ffBase in @("$env:APPDATA\Mozilla\Firefox\Profiles", "$env:LOCALAPPDATA\Mozilla\Firefox\Profiles")) {
-        if (Test-Path -LiteralPath $ffBase) {
-            foreach ($pf in @(Get-ChildItem -LiteralPath $ffBase -Directory -Force -ErrorAction SilentlyContinue)) {
-                foreach ($cd in $ffCacheDirs) {
-                    Clear-Folder -Path (Join-Path $pf.FullName $cd) -Label "Firefox\$($pf.Name)\$cd"
-                }
-            }
-        }
-    }
-}
-
-# ---- 4. Electron 应用缓存 ----
-Write-Section '4/11 Teams / Slack / Discord 缓存（仅缓存白名单，运行中跳过）'
-
-$electronApps = @(
-    @{ Name = 'Teams 经典版'; Root = "$env:APPDATA\Microsoft\Teams"; Procs = @('Teams', 'ms-teams') }
-    @{ Name = 'Teams 2.x';   Root = "$env:LOCALAPPDATA\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams"; Procs = @('ms-teams', 'Teams') }
-    @{ Name = 'Slack';       Root = "$env:APPDATA\Slack";   Procs = @('slack') }
-    @{ Name = 'Discord';     Root = "$env:APPDATA\discord"; Procs = @('discord') }
-)
-$electronRelDirs = @('Cache', 'Code Cache', 'GPUCache', 'Service Worker\CacheStorage', 'tmp')
-foreach ($app in $electronApps) {
-    Clear-RelativeCaches -Root $app.Root -Name $app.Name -RelativeDirs $electronRelDirs -ProcessNames $app.Procs
-}
-
-# ---- 5. 编辑器 / IDE ----
-Write-Section '5/11 编辑器与 IDE 缓存、日志（运行中跳过缓存）'
-
-$editorRel = @('Cache', 'CachedData', 'Code Cache', 'GPUCache', 'logs')
-$editors = @(
-    @{ Name = 'VS Code';   Root = "$env:APPDATA\Code";         Procs = @('Code') }
-    @{ Name = 'Trae';      Root = "$env:APPDATA\TRAE SOLO";    Procs = @('Trae', 'Trae CN') }
-    @{ Name = 'CodeBuddy'; Root = "$env:APPDATA\CodeBuddy CN"; Procs = @('CodeBuddy') }
-    @{ Name = 'Cursor';    Root = "$env:APPDATA\Cursor";       Procs = @('Cursor') }
-    @{ Name = 'Windsurf';  Root = "$env:APPDATA\Windsurf";     Procs = @('Windsurf') }
-)
-foreach ($ed in $editors) {
-    Clear-RelativeCaches -Root $ed.Root -Name $ed.Name -RelativeDirs $editorRel -ProcessNames $ed.Procs
-}
-# Zed 只清日志（缓存目录与本地数据库混放，保守处理）
-Clear-RelativeCaches -Root "$env:LOCALAPPDATA\Zed" -Name 'Zed' -RelativeDirs @('logs') -ProcessNames @('Zed')
-
-# JetBrains 全家（caches/log/tmp；IDE 运行中整体跳过）
-$jbProcs = @('idea64', 'idea', 'webstorm64', 'webstorm', 'pycharm64', 'pycharm', 'rider64', 'rider',
-    'goland64', 'goland', 'clion64', 'clion', 'phpstorm64', 'phpstorm', 'rubymine64', 'rubymine',
-    'datagrip64', 'datagrip', 'studio64', 'studio', 'fleet')
-$jbRoot = Join-Path $env:LOCALAPPDATA 'JetBrains'
-if (Test-Path -LiteralPath $jbRoot) {
-    if (Test-ProcessRunning $jbProcs) {
-        Write-Host '  [跳过] JetBrains IDE - 正在运行，关闭后重跑（避免索引中途失效）' -ForegroundColor Yellow
-        $script:skippedLocked++
-    } else {
-        foreach ($prod in @(Get-ChildItem -LiteralPath $jbRoot -Directory -Force -ErrorAction SilentlyContinue)) {
-            foreach ($sub in @('caches', 'log', 'logs', 'tmp')) {
-                $p = Join-Path $prod.FullName $sub
-                if (Test-Path -LiteralPath $p) { Clear-Folder -Path $p -Label "JetBrains\$($prod.Name)\$sub" }
-            }
-        }
-    }
-}
-
-# ---- 6. 外壳与系统用户缓存 ----
-Write-Section '6/11 外壳与用户级系统缓存'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache') 'INetCache（IE/WinINET 遗留）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WebCache') 'WebCache（IE 遗留，通常被占用）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer') 'Explorer 缩略图/图标缓存（被占用部分保留）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\Terminal Server Client\Cache') 'RDP 位图缓存'
-
-# ---- 7. 开发包管理器 / 工具链缓存 ----
-Write-Section '7/11 包管理器与工具链缓存（官方清理命令）'
-
-# gradle 守护进程持有缓存文件锁，先停
-$gradleCmd = Get-Command gradle -ErrorAction SilentlyContinue
-if ($gradleCmd -and -not $DryRun) {
-    Write-Host '  [执行] 停止 Gradle 守护进程（gradle --stop）...' -ForegroundColor DarkCyan
-    & $gradleCmd.Source --stop 2>&1 | Out-Null
-} elseif ($gradleCmd -and $DryRun) {
-    Write-Host '  [预览] 将先执行 gradle --stop 再清 caches' -ForegroundColor Yellow
-}
-
-Invoke-CacheCommand -Exe 'npm'      -Arguments @('cache', 'clean', '--force') -Label 'npm 缓存' -CacheDirQueryArguments @('config', 'get', 'cache')
-Invoke-CacheCommand -Exe 'pnpm'     -Arguments @('store', 'prune')             -Label 'pnpm store' -CacheDirQueryArguments @('store', 'path')
-Invoke-CacheCommand -Exe 'yarn'     -Arguments @('cache', 'clean')             -Label 'yarn 缓存' -CacheDir @("$env:LOCALAPPDATA\Yarn\Cache")
-Invoke-CacheCommand -Exe 'bun'      -Arguments @('pm', 'cache', 'rm')          -Label 'bun 缓存' -CacheDir @("$env:LOCALAPPDATA\bun\install\cache")
-Invoke-CacheCommand -Exe 'uv'       -Arguments @('cache', 'clean')             -Label 'uv 缓存' -CacheDirQueryArguments @('cache', 'dir')
-Invoke-CacheCommand -Exe 'pip'      -Arguments @('cache', 'purge')             -Label 'pip 缓存' -CacheDirQueryArguments @('cache', 'dir')
-Invoke-CacheCommand -Exe 'dotnet'   -Arguments @('nuget', 'locals', 'all', '--clear') -Label 'dotnet/NuGet 缓存' -CacheDir @("$env:LOCALAPPDATA\NuGet\v3-cache", "$env:LOCALAPPDATA\NuGet\Cache")
-Invoke-CacheCommand -Exe 'go'       -Arguments @('clean', '-cache', '-modcache') -Label 'go 构建与模块缓存' -CacheDir @("$env:LOCALAPPDATA\go-build", "$env:USERPROFILE\go\pkg\mod")
-Invoke-CacheCommand -Exe 'conda'    -Arguments @('clean', '-afy')              -Label 'conda 缓存'
-Invoke-CacheCommand -Exe 'composer' -Arguments @('clear-cache')                -Label 'composer 缓存' -CacheDir @("$env:LOCALAPPDATA\Composer\cache")
-Invoke-CacheCommand -Exe 'dart'     -Arguments @('pub', 'cache', 'clean', '-f') -Label 'pub (Flutter/Dart) 缓存' -CacheDir @("$env:LOCALAPPDATA\Pub\Cache")
-
-Write-Sub '已知缓存目录（未安装对应 CLI 或作为补充时直接清）'
+# ---- 2. 包管理器缓存 ----
+Write-Section '2/5 包管理器缓存'
 # `~/.cargo/registry` is not cleared here: this machine builds `--offline` and installs
 # `--locked`, both of which read the registry; the user's standing rule is that it is
 # never cleaned. See `AGENTS.md`.
 Clear-Folder -Path (Join-Path $env:USERPROFILE '.cargo\git\checkouts')      'cargo git checkouts'
-Clear-Folder -Path (Join-Path $env:USERPROFILE '.gradle\caches')            'Gradle caches'
-Clear-Folder -Path (Join-Path $env:USERPROFILE '.m2\repository')            'Maven 本地仓库（settings.xml 保留）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'NuGet\v3-cache')           'NuGet HTTP 缓存'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'pip\cache')                'pip 缓存目录（补充）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Yarn\Cache')               'Yarn 缓存目录（补充）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'pypoetry\Cache\repository') 'Poetry HTTP 仓库缓存'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'pypoetry\Cache\artifacts')  'Poetry 构建产物缓存'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Pub\Cache\hosted')         'pub hosted 包缓存（全局激活的 bin 保留）'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Pub\Cache\_temp')          'pub 临时缓存'
-Clear-Folder -Path (Join-Path $env:LOCALAPPDATA 'Composer\files')           'Composer 缓存目录（补充）'
-# Deno：只清子目录，保留根目录散落文件（如 REPL 历史）
-$denoRoot = if ($env:DENO_DIR) { $env:DENO_DIR } else { Join-Path $env:LOCALAPPDATA 'deno' }
-Clear-ChildFolders -Path $denoRoot -LabelPrefix "Deno ($denoRoot)"
 
-# ---- 8. Docker ----
-Write-Section '8/11 Docker 构建缓存与无用资源（不删卷）'
-$dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
-if ($dockerCmd) {
-    $engineOk = $false
-    if (-not $DryRun) {
-        & $dockerCmd.Source info 2>&1 | Out-Null
-        $engineOk = ($LASTEXITCODE -eq 0)
-    }
-    if ($DryRun) {
-        Write-Host '  [预览] 将执行: docker builder prune -af; docker system prune -af（不删卷）' -ForegroundColor Yellow
-    } elseif ($engineOk) {
-        Invoke-CacheCommand -Exe 'docker' -Arguments @('builder', 'prune', '-af') -Label 'Docker buildx 构建缓存'
-        Invoke-CacheCommand -Exe 'docker' -Arguments @('system', 'prune', '-af')  -Label 'Docker 无用镜像/容器/网络'
-    } else {
-        Write-Host '  [跳过] Docker 引擎未运行' -ForegroundColor DarkGray
-    }
-} else {
-    Write-Host '  [跳过] 未安装 docker' -ForegroundColor DarkGray
-}
-
-# ---- 9. 项目构建产物（仅 -ProjectRoot 显式指定时） ----
-Write-Section '9/11 项目构建产物（仅 -ProjectRoot 指定的代码根，默认关闭）'
+# ---- 3. 项目构建产物（仅 -ProjectRoot 显式指定时） ----
+Write-Section '3/5 项目构建产物（仅 -ProjectRoot 指定的代码根，默认关闭）'
 if ($ProjectRoot -and $ProjectRoot.Count -gt 0) {
     Write-Host ' 识别：Rust/Maven target、node_modules、.NET bin/obj、Gradle/Flutter/CMake build、' -ForegroundColor DarkCyan
     Write-Host '       cmake-build-*、Python 缓存与 .venv、Elixir _build（删除后需重新编译/下载）' -ForegroundColor DarkCyan
@@ -1003,8 +698,8 @@ if ($ProjectRoot -and $ProjectRoot.Count -gt 0) {
     Write-Host '         需要时显式指定代码根，例如：-ProjectRoot C:\resource,D:\code' -ForegroundColor DarkGray
 }
 
-# ---- 10. 系统级（需管理员） ----
-Write-Section '10/11 系统级清理'
+# ---- 4. 系统级（需管理员） ----
+Write-Section '4/5 系统级清理'
 if ($isAdmin) {
     Write-Sub '系统临时与预读取'
     Clear-Folder -Path (Join-Path $env:SystemRoot 'Temp') 'Windows\Temp'
@@ -1064,11 +759,11 @@ if ($isAdmin) {
     Write-Host '         重新以管理员身份运行（或同意 UAC 提权）即可覆盖。' -ForegroundColor Yellow
 }
 
-# ---- 11. 回收站（所有固定盘） ----
+# ---- 5. 回收站（所有固定盘） ----
 # 不用 Clear-RecycleBin：它在这类 bin 上会抛 Win32Exception（shell API 枚举不了长路径）
 # 而调用方只能静默吞掉，实测 68 GiB / 45 万文件时还会挂死十几分钟不返回。改走
 # Clear-Folder 的 robocopy 镜像：长路径、ACL、被占用文件都吃得下，且量得到真实释放量。
-Write-Section '11/11 回收站（所有固定盘）'
+Write-Section '5/5 回收站（所有固定盘）'
 foreach ($d in $fixedDrives) {
     $binBase = $d.Letter + [char]92 + [char]36 + 'Recycle.Bin'
     $sidDirs = @(Get-ChildItem -LiteralPath $binBase -Directory -Force -ErrorAction SilentlyContinue)
