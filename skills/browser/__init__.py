@@ -5,8 +5,10 @@
     b = browser.start()             # our own Edge; browser.attach() for the user's
     t = b.open("https://example.com")
     t.text()                        # the page's visible text, a str
-    t.find("价格")                   # links: [{"text", "href"}, ...]
-    t.click("a#next")               # click; t.url and t.title follow the tab
+    t.snapshot()                    # accessibility tree with ref ids on interactive nodes
+    t.find("价格")                   # matching nodes: [{"ref", "role", "name", "context", ...}]
+    t.click(ref_or_css)             # click by ref or css selector; t.changed / t.changes record effect
+    t.type(ref_or_css, "文字")       # fill by ref or css selector
     t.shot()                        # a screenshot path
     b.tabs()                        # every open tab, each a Tab
     b.tab("login.live.com")         # the first tab whose url contains the text
@@ -31,7 +33,9 @@ import subprocess
 
 #: Where the driver and the lifecycle script sit: this package's own directory.
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME_DIR = os.environ.get("BROWSER_HOME", os.path.join(os.path.expanduser("~"), ".agents", "browser"))
+HOME_DIR = os.environ.get(
+    "BROWSER_HOME", os.path.join(os.path.expanduser("~"), ".agents", "browser")
+)
 PORT_FILE = os.path.join(HOME_DIR, "port")
 MODE_FILE = os.path.join(HOME_DIR, "mode")
 
@@ -61,7 +65,9 @@ def _uv(script, arguments):
     )
     if done.returncode != 0:
         raise Refused(
-            done.stderr.strip() or done.stdout.strip() or f"{script} exited {done.returncode}"
+            done.stderr.strip()
+            or done.stdout.strip()
+            or f"{script} exited {done.returncode}"
         )
     lines = [line for line in done.stdout.splitlines() if line.strip()]
     try:
@@ -87,7 +93,9 @@ def _lifecycle(verb, *rest):
         encoding="utf-8",
         errors="replace",
     )
-    text = "\n".join(part.strip() for part in (done.stdout, done.stderr) if part.strip())
+    text = "\n".join(
+        part.strip() for part in (done.stdout, done.stderr) if part.strip()
+    )
     if done.returncode != 0:
         raise Refused(text or f"lifecycle {verb} exited {done.returncode}")
     return text
@@ -220,6 +228,8 @@ class Tab:
         self._target = answer["target"]
         self.url = answer.get("url", "")
         self.title = answer.get("title", "")
+        self.changed = False
+        self.changes = {}
 
     def __repr__(self):
         return f"Tab(url={self.url!r}, title={self.title!r})"
@@ -243,18 +253,34 @@ class Tab:
         """The raw html of the tab, written to a file; the answer is the path."""
         return self._call("html", *(["--out", out_path] if out_path else []))["path"]
 
-    def find(self, text=None):
-        """The links on the page: [{"text", "href"}, ...], only those containing `text` when given."""
-        return self._call("find", *([text] if text else []))["links"]
+    def snapshot(self, box=False):
+        """The compact accessibility tree: [{role, name?, ref?, children?, box?}, ...].
 
-    def click(self, selector):
-        """Click the first match of a css selector; the tab follows the navigation."""
-        self._call("click", selector)
+        Every interactive node carries a durable `ref` that stays valid while
+        that DOM node lives in this tab. With `box=True` each ref entry also
+        carries `box` in viewport CSS pixels.
+        """
+        return self._call("snapshot", *(["--box"] if box else []))["tree"]
+
+    def find(self, text=None):
+        """Snapshot nodes containing `text` (all interactive nodes when omitted).
+
+        Each item is `{"ref", "role", "name", "text", "context"}` plus `"href"` on links.
+        """
+        return self._call("find", *([text] if text is not None else []))["matches"]
+
+    def click(self, target):
+        """Click a ref from snapshot/find or a css selector; returns self, with `changed` and `changes` set."""
+        answer = self._call("click", target)
+        self.changed = answer.get("changed", False)
+        self.changes = answer.get("changes", {})
         return self
 
-    def type(self, selector, text):
-        """Fill the first match of a css selector with `text`."""
-        self._call("type", selector, text)
+    def type(self, target, text):
+        """Fill a ref from snapshot/find or a css selector with `text`; returns self with `changed`/`changes`."""
+        answer = self._call("type", target, text)
+        self.changed = answer.get("changed", False)
+        self.changes = answer.get("changes", {})
         return self
 
     def press(self, key):
