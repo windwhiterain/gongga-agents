@@ -69,6 +69,7 @@ ROUTE_LEVEL_METHODS = frozenset(
 )
 
 ERR_POLICY_REFUSED = -32041
+NOT_READY = -32002
 DIFF_RETURN_LIMIT = 50
 DEFAULT_DRAG_STEPS = 10
 CUWIN_KEY_NAMES = {"control": "ctrl", "escape": "esc", "return": "enter"}
@@ -156,6 +157,25 @@ class DesktopAdapter(ResourceAdapter):
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    def _require_emit(self):
+        # Invariant: the daemon dispatches only after start(emit) completed, so an
+        # unstarted emitter is a protocol violation, never a silent no-op.
+        if self.emit is None:
+            raise DeviceError("the desktop adapter emitter is not started", NOT_READY)
+        return self.emit
+
+    def _require_uia(self):
+        if self.uia is None:
+            raise DeviceError("the desktop UIA client is not started", NOT_READY)
+        return self.uia
+
+    def _require_mod(self):
+        if self.mod is None:
+            raise DeviceError(
+                "the desktop UIA typelib module is not started", NOT_READY
+            )
+        return self.mod
+
     def _on_window_event(self, event_id):
         if self._reconcile_queued or self.loop is None:
             return
@@ -170,16 +190,17 @@ class DesktopAdapter(ResourceAdapter):
 
     async def _reconcile_windows(self):
         try:
+            emit = self._require_emit()
             await asyncio.sleep(0)
             current = {w["hwnd"]: w for w in cuwin.list_windows()}
             previous = self.windows_cache
             self.windows_cache = current
             for hwnd, row in current.items():
                 if hwnd not in previous:
-                    await self.emit("window_opened", {"window": row})
+                    await emit("window_opened", {"window": row})
             for hwnd, row in previous.items():
                 if hwnd not in current:
-                    await self.emit("window_closed", {"window": row})
+                    await emit("window_closed", {"window": row})
         finally:
             self._reconcile_queued = False
 
@@ -193,6 +214,7 @@ class DesktopAdapter(ResourceAdapter):
     async def _emit_focus(self, element_info):
         if self._closed or self.uia is None:
             return
+        emit = self._require_emit()
         foreground = cuwin.foreground()
         focused = None
         for row in cuwin.list_windows():
@@ -202,7 +224,7 @@ class DesktopAdapter(ResourceAdapter):
         if focused is None:
             focused = foreground
         self.windows_cache[foreground["hwnd"]] = foreground
-        await self.emit(
+        await emit(
             "focus_changed",
             {"window": focused, "foreground": foreground, "element": element_info},
         )
@@ -514,9 +536,10 @@ class DesktopAdapter(ResourceAdapter):
     # --- UIA level 4 verbs ---
 
     def _verb_invoke(self, params):
+        mod = self._require_mod()
         element_id = self._element_id_param(params)
         el, sig, win = self.elements.resolve_element(element_id)
-        ptr = el.GetCurrentPattern(self.mod.UIA_InvokePatternId)
+        ptr = el.GetCurrentPattern(mod.UIA_InvokePatternId)
         if not ptr:
             current = self.elements.describe(el, win["hwnd"], sig["p"])
             raise named_error(
@@ -525,7 +548,7 @@ class DesktopAdapter(ResourceAdapter):
                 {"pattern": "Invoke", "current": current},
             )
         before = self.elements.flat_map(win["hwnd"])
-        ptr.QueryInterface(self.mod.IUIAutomationInvokePattern).Invoke()
+        ptr.QueryInterface(mod.IUIAutomationInvokePattern).Invoke()
         return self._verified(
             win["hwnd"],
             before,
@@ -559,7 +582,8 @@ class DesktopAdapter(ResourceAdapter):
         )
 
     def _apply_value_pattern(self, el, win, sig, text):
-        ptr = el.GetCurrentPattern(self.mod.UIA_ValuePatternId)
+        mod = self._require_mod()
+        ptr = el.GetCurrentPattern(mod.UIA_ValuePatternId)
         if not ptr:
             current = self.elements.describe(el, win["hwnd"], sig["p"])
             raise named_error(
@@ -567,7 +591,7 @@ class DesktopAdapter(ResourceAdapter):
                 f"element {current['type']} {current['name']!r} does not support ValuePattern; setValue never falls back to keystrokes",
                 {"pattern": "Value", "current": current},
             )
-        vp = ptr.QueryInterface(self.mod.IUIAutomationValuePattern)
+        vp = ptr.QueryInterface(mod.IUIAutomationValuePattern)
         try:
             vp.SetValue(text)
             actual = vp.CurrentValue
@@ -981,9 +1005,10 @@ class DesktopAdapter(ResourceAdapter):
             )
 
         if el is not None and not use_system:
-            ptr = el.GetCurrentPattern(self.mod.UIA_ValuePatternId)
+            mod = self._require_mod()
+            ptr = el.GetCurrentPattern(mod.UIA_ValuePatternId)
             if ptr:
-                vp = ptr.QueryInterface(self.mod.IUIAutomationValuePattern)
+                vp = ptr.QueryInterface(mod.IUIAutomationValuePattern)
                 if not vp.CurrentIsReadOnly:
                     before_map = self.elements.flat_map(win["hwnd"])
                     fg_before = self._fg()
@@ -1201,7 +1226,7 @@ class DesktopAdapter(ResourceAdapter):
                 "x": required_coords[0],
                 "y": required_coords[1],
                 "relative": params.get("relative"),
-                "coordinateSpace": params.get("coordinateSpace"),
+                "coordinateSpace": params.get("coordinateSpace") or "screenshot-pixels",
             },
             win,
         )
@@ -1210,7 +1235,7 @@ class DesktopAdapter(ResourceAdapter):
                 "x": required_coords[2],
                 "y": required_coords[3],
                 "relative": params.get("relative"),
-                "coordinateSpace": params.get("coordinateSpace"),
+                "coordinateSpace": params.get("coordinateSpace") or "screenshot-pixels",
             },
             win,
         )
@@ -1422,11 +1447,12 @@ class DesktopAdapter(ResourceAdapter):
         return depth, limit
 
     def _verb_tree(self, params):
+        uia = self._require_uia()
         win = self._resolve_window(params.get("window"))
         depth, limit = self._tree_limits(params)
         if params.get("showDiff") is True:
             return self._tree_diff_since_last(win, depth, limit)
-        root = self.uia.ElementFromHandle(win["hwnd"])
+        root = uia.ElementFromHandle(win["hwnd"])
         nodes, truncated, count, flat = self.elements.build_tree(
             root, win["hwnd"], depth, limit
         )
@@ -1580,7 +1606,9 @@ class DesktopAdapter(ResourceAdapter):
 
 
 def _make_uia_handlers(mod, on_window_event, on_focus_event):
-    from comtypes import COMObject
+    # Invariant: comtypes is assembled at runtime (cuwin._ensure_comtypes may load a
+    # site-packages copy from outside this venv), so static import resolution cannot see it.
+    from comtypes import COMObject  # ty: ignore[unresolved-import]
 
     class EventHandler(COMObject):
         _com_interfaces_ = [mod.IUIAutomationEventHandler]

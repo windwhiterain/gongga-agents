@@ -45,6 +45,22 @@ class ElementRegistry:
         self.mod = None
         self.true_cond = None
 
+    def _require_uia(self):
+        # Invariant: bind() runs in adapter start() before any element query; a query
+        # without it is a protocol violation, never a silent empty answer.
+        if self.uia is None:
+            raise DeviceError(
+                "the element registry is not bound to a UIA client", -32002
+            )
+        return self.uia
+
+    def _require_mod(self):
+        if self.mod is None:
+            raise DeviceError(
+                "the element registry is not bound to the UIA typelib", -32002
+            )
+        return self.mod
+
     def encode_id(self, hwnd, runtime_id, ctype_name, name, path, automation_id=""):
         payload = {
             "e": self.epoch,
@@ -98,11 +114,12 @@ class ElementRegistry:
     def _element_value(self, el, ctype_id):
         if ctype_id not in (50004, 50003):
             return None
+        mod = self._require_mod()
         try:
-            ptr = el.GetCurrentPattern(self.mod.UIA_ValuePatternId)
+            ptr = el.GetCurrentPattern(mod.UIA_ValuePatternId)
             if not ptr:
                 return None
-            vp = ptr.QueryInterface(self.mod.IUIAutomationValuePattern)
+            vp = ptr.QueryInterface(mod.IUIAutomationValuePattern)
             if el.CurrentIsPassword:
                 return None
             value = vp.CurrentValue
@@ -179,8 +196,9 @@ class ElementRegistry:
         return nodes, truncated[0], count[0], flat
 
     def flat_map(self, hwnd, depth=6, limit=400):
+        uia = self._require_uia()
         try:
-            root = self.uia.ElementFromHandle(hwnd)
+            root = uia.ElementFromHandle(hwnd)
         except Exception:
             return None
         found = {}
@@ -208,8 +226,9 @@ class ElementRegistry:
         return found
 
     def _candidates(self, hwnd, sig):
+        uia = self._require_uia()
         try:
-            root = self.uia.ElementFromHandle(hwnd)
+            root = uia.ElementFromHandle(hwnd)
         except Exception:
             return []
         matches = []
@@ -285,7 +304,7 @@ class ElementRegistry:
                     "candidates": windows_now,
                 },
             )
-        root = self.uia.ElementFromHandle(win["hwnd"])
+        root = self._require_uia().ElementFromHandle(win["hwnd"])
         el = root
         walked = []
         broken = False

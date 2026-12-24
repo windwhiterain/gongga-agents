@@ -368,21 +368,10 @@ def post_drag(recipient, points_client, steps, hold_ms=None):
     """Post press -> interpolated WM_MOUSEMOVE (MK_LBUTTON) -> release in queue order."""
     start = points_client[0]
     end = points_client[-1]
-    sequence = [(WM_LBUTTONDOWN, MK_LBUTTON, start, 0)]
-    if hold_ms and hold_ms > 0:
-        sequence.append((None, 0, None, hold_ms))
-    for index in range(1, steps):
-        frac = index / steps
-        cx = round(start[0] + (end[0] - start[0]) * frac)
-        cy = round(start[1] + (end[1] - start[1]) * frac)
-        sequence.append((WM_MOUSEMOVE, MK_LBUTTON, (cx, cy), 0))
-    sequence.append((WM_MOUSEMOVE, MK_LBUTTON, end, 0))
-    sequence.append((WM_LBUTTONUP, 0, end, 0))
     sent, posted, last_err = 0, 0, 0
-    for message, wparam, point, sleep_ms in sequence:
-        if message is None:
-            time.sleep(sleep_ms / 1000.0)
-            continue
+
+    def queue(message, wparam, point):
+        nonlocal sent, posted, last_err
         sent += 1
         ok, err = post_message(
             recipient, message, wparam, pack_client_lparam(point[0], point[1])
@@ -390,6 +379,19 @@ def post_drag(recipient, points_client, steps, hold_ms=None):
         if ok:
             posted += 1
         last_err = err
+
+    queue(WM_LBUTTONDOWN, MK_LBUTTON, start)
+    if hold_ms and hold_ms > 0:
+        # Only the caller's explicit holdMs may sleep; the press stays pending in the
+        # target queue while it runs, exactly as with a physical button hold.
+        time.sleep(hold_ms / 1000.0)
+    for index in range(1, steps):
+        frac = index / steps
+        cx = round(start[0] + (end[0] - start[0]) * frac)
+        cy = round(start[1] + (end[1] - start[1]) * frac)
+        queue(WM_MOUSEMOVE, MK_LBUTTON, (cx, cy))
+    queue(WM_MOUSEMOVE, MK_LBUTTON, end)
+    queue(WM_LBUTTONUP, 0, end)
     return posted, sent, last_err
 
 
@@ -466,13 +468,14 @@ def post_key_combo(recipient, mod_vks, key_vk, extended=False, hold_ms=None):
     if extended:
         down_lp |= 1 << 24
         up_lp |= 1 << 24
-    jobs = [
+    # A "sleep" entry holds the key down for the caller's holdMs between the posted
+    # down and up; it is skipped by the sender loop and never reaches PostMessage.
+    jobs: list[tuple[int | str, int, int]] = [
         (WM_KEYDOWN, vk, 1 | ((int(user32.MapVirtualKeyW(int(vk), 0)) & 0xFF) << 16))
         for vk in mod_vks
     ]
     jobs.append((WM_KEYDOWN, key_vk, down_lp))
     if hold_ms and hold_ms > 0:
-        # Explicit caller holdMs only.
         jobs.append(("sleep", 0, hold_ms))
     jobs.append((WM_KEYUP, key_vk, up_lp))
     for vk in reversed(mod_vks):
