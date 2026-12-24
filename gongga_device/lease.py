@@ -3,6 +3,7 @@
 import secrets
 from dataclasses import dataclass
 
+from .errors import DeviceError
 from .registry import now_milliseconds
 
 
@@ -48,12 +49,7 @@ class LeaseManager:
 
     def acquire(self, client_id, client_label, metadata=None):
         if metadata is not None and not isinstance(metadata, dict):
-            return {
-                "granted": False,
-                "reason": "invalid_metadata",
-                "holder": self.current.holder_fact() if self.current else None,
-                "message": "lease metadata must be a JSON object",
-            }
+            raise DeviceError("lease metadata must be a JSON object", -32602)
         if self.current is None:
             self.current = Lease(
                 token=secrets.token_urlsafe(24),
