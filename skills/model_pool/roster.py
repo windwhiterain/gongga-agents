@@ -138,17 +138,21 @@ class Roster:
     def quota_credential(self, provider, query):
         """The credential the quota script takes.
 
-        A variable the script reads itself (`script_env`) comes from the
-        environment when it is there -- a console cookie or a second account is
-        not an API key. Otherwise the script gets the same credential a request
-        would use, which is what the server hands it.
+        # Invariant
+
+        The keystore wins, exactly as it does for a request: `self.credential`
+        answers from `~/.agents/keys.toml` before the environment, because a
+        variable a process inherited at creation is stale the moment the file is
+        edited. The variable `script_env` names is read only when the keystore and
+        the route's own `key_env` say nothing -- that is the console cookie or the
+        second account a script looks up for itself, never a shadow of the file.
         """
+        kept = self.credential(provider)
+        if kept:
+            return kept
         name = query.get("script_env")
-        if name:
-            from_environment = os.environ.get(name)
-            if from_environment:
-                return from_environment
-        return self.credential(provider)
+        from_environment = os.environ.get(name) if name else None
+        return from_environment or None
 
     def models(self, provider_id=None):
         """Every live model as a `(provider, model)` row.
