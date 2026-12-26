@@ -17,7 +17,7 @@
         "query"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "fetch": {
       "type": "object",
@@ -30,7 +30,7 @@
         "url"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "local_fetch": {
       "type": "object",
@@ -44,7 +44,7 @@
         "url"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "agentic_search": {
       "type": "object",
@@ -57,7 +57,7 @@
         "query"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     }
   }
 }

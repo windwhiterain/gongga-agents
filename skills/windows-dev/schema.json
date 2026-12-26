@@ -9,7 +9,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "eol": {
       "type": "object",
@@ -23,7 +23,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "encoding": {
       "type": "object",
@@ -37,7 +37,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "path_scan": {
       "type": "object",
@@ -48,13 +48,13 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "env": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     }
   }
 }

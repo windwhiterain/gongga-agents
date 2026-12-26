@@ -15,55 +15,55 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "down": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "start": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "stop": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "serve": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "rules": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "status": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "doctor": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "env": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "add": {
       "type": "object",
@@ -77,7 +77,7 @@
         "via"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "rm": {
       "type": "object",
@@ -88,7 +88,7 @@
         "value"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "check": {
       "type": "object",
@@ -99,7 +99,7 @@
         "host"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "upstream": {
       "type": "object",
@@ -111,7 +111,7 @@
         "auth": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_install": {
       "type": "object",
@@ -120,7 +120,7 @@
         "source": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_subscribe": {
       "type": "object",
@@ -129,7 +129,7 @@
         "source": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_render": {
       "type": "object",
@@ -142,7 +142,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_start": {
       "type": "object",
@@ -156,31 +156,31 @@
         "core": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_stop": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_state": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "core_status": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "groups": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "nodes": {
       "type": "object",
@@ -191,7 +191,7 @@
         "group"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "use_node": {
       "type": "object",
@@ -204,7 +204,7 @@
         "node"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "bench": {
       "type": "object",
@@ -225,7 +225,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "mode": {
       "type": "object",
@@ -233,7 +233,7 @@
         "which": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "reload": {
       "type": "object",
@@ -241,7 +241,7 @@
         "path": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "connect": {
       "type": "object",
@@ -256,7 +256,7 @@
         "controller"
       ],
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "triage": {
       "type": "object",
@@ -265,7 +265,7 @@
         "group": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "watchdog": {
       "type": "object",
@@ -273,7 +273,7 @@
         "groups": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "refresh_nodes": {
       "type": "object",
@@ -283,7 +283,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "global_to": {
       "type": "object",
@@ -291,13 +291,13 @@
         "country": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "back_to_rules": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     }
   }
 }

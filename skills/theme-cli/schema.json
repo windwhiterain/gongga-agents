@@ -4,19 +4,19 @@
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "dark": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "toggle": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "status": {
       "type": "object",
@@ -26,7 +26,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "schedule": {
       "type": "object",
@@ -41,7 +41,7 @@
         }
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     }
   }
 }

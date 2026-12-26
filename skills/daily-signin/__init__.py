@@ -28,11 +28,11 @@ import signin  # noqa: E402
 
 #: The per-platform prose report is the text payload beside the structured fields.
 RESULT_UNESCAPE = {
-    "status": "/output/report",
-    "claim": "/output/report",
-    "install_task": "/output/report",
-    "ls_task": "/output/report",
-    "remove_task": "/output/report",
+    "status": "/message/report",
+    "claim": "/message/report",
+    "install_task": "/message/report",
+    "ls_task": "/message/report",
+    "remove_task": "/message/report",
 }
 
 RUNNER = os.path.join(HERE, "run.py")

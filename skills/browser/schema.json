@@ -4,7 +4,7 @@
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "attach": {
       "type": "object",
@@ -12,25 +12,25 @@
         "port": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "status": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "doctor": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "stop": {
       "type": "object",
       "properties": {},
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     },
     "close": {
       "type": "object",
@@ -38,7 +38,7 @@
         "profile": {}
       },
       "harness_control": true,
-      "unescape": "/output"
+      "unescape": "/message"
     }
   }
 }
