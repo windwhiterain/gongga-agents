@@ -46,14 +46,17 @@ def _funnel(call):
     return mihomo.funnel(call)
 
 
-def up(key=None, replace: bool = False, mixed_port: int | None = None, controller_port: int | None = None):
+def up(key=None, replace: bool = False, mixed_port: int | None = None, controller_port: int | None = None,
+       whitelist: str | None = None):
     """Install the core if needed, take a subscription link, and start it.
 
     No `key` reuses the subscription already saved; `replace` takes the core over
-    even when another one is already answering.
+    even when another one is already answering. `whitelist` names a hosts file: when
+    given, only the hosts it lists go through the subscription's catch-all group and
+    everything else goes direct.
     """
     return proxy.up(key=key, replace=replace, mixed_port=mixed_port,
-                    controller_port=controller_port)
+                    controller_port=controller_port, whitelist=whitelist)
 
 
 def down():
@@ -126,17 +129,31 @@ def core_subscribe(url=None, source=None):
     return _funnel(lambda: corectl.subscribe(url=url, source=source))
 
 
-def core_render(mixed_port: int | None = None, controller_port: int | None = None):
-    """Write the configuration the core starts from, and say what it chose."""
+def core_render(mixed_port: int | None = None, controller_port: int | None = None,
+                whitelist: str | None = None):
+    """Write the configuration the core starts from, and say what it chose.
+
+    `whitelist` names a hosts file (one host or IPv4 CIDR per line, `#` comments):
+    when given, only those hosts go through the subscription's catch-all group and
+    everything else goes direct; without it the subscription's own rules are kept.
+    """
     return _funnel(
-        lambda: corectl.render_config(mixed_port=mixed_port, controller_port=controller_port)
+        lambda: corectl.render_config(mixed_port=mixed_port, controller_port=controller_port,
+                                      whitelist=whitelist)
     )
 
 
-def core_start(mixed_port: int | None = None, controller_port: int | None = None, core=None):
-    """Render if needed, verify the config, and start the core detached."""
+def core_start(mixed_port: int | None = None, controller_port: int | None = None, core=None,
+               whitelist: str | None = None):
+    """Render if needed, verify the config, and start the core detached.
+
+    `whitelist` is a hosts file passed to the render step when the configuration is
+    written; naming it forces that render, so the whitelist reaches the core even
+    when the subscription file itself has not changed.
+    """
     return _funnel(
-        lambda: corectl.start(mixed_port=mixed_port, controller_port=controller_port, core=core)
+        lambda: corectl.start(mixed_port=mixed_port, controller_port=controller_port,
+                              core=core, whitelist=whitelist)
     )
 
 

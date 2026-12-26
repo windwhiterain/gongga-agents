@@ -192,10 +192,24 @@ curl -s -x http://127.0.0.1:7897 https://api.ipify.org      # 103.196.116.251
 | 规则集 | 谁写 | 语义 | 尾巴 |
 | --- | --- | --- | --- |
 | `vendor` | 订阅自带（3000+ 条） | 境外走代理，`GEOIP,CN` 和局域网直连 | `MATCH,🐟 漏网之鱼` |
-| `whitelist` | 本机规则表 | **只有列出来的 host 走代理，其余全部直连** | `MATCH,DIRECT` |
+| `whitelist` | `core_render(whitelist=FILE)`（`core_start` / `up` 也接受同一个参数） | **只有列出来的 host 走代理，其余全部直连** | `MATCH,DIRECT` |
 
-切换规则就是修改当前层正在读的规则文件，然后 reload 或重启对应进程；节点名可能跟着订阅
-刷新一起变，写死旧名字的脚本会失效。
+`whitelist` 文件一行一个 host：可写域名（`github.com`、`*.googleapis.com`）、IPv4
+（`1.2.3.4`）或 IPv4 CIDR（`10.0.0.0/8`）；`#` 起注释，空行和重复项忽略，scheme、路径和
+开头的 `*.` / `.` 会被规范掉。它**替换**订阅的整个 `rules:` -- 每个条目走订阅自己 `MATCH`
+规则指向的那个组（通常是 `🐟 漏网之鱼`），最后一条是 `MATCH,DIRECT`。规则先匹配先赢，
+所以 whitelist 不能和订阅自带的 catch-all 并存。
+
+```python
+core_render(whitelist="~/.proxy/whitelist.txt")   # 写 config.yaml
+reload()                                        # 不重启核，下一条连接生效
+core_render()                                   # 不给 whitelist：回到订阅自带规则
+reload()
+```
+
+`core_start(whitelist=FILE)` 在启动前按同一份文件渲染，`up(key, whitelist=FILE)` 在首次
+安装/启动时用；只改 `config.yaml` 或显式 `reload()` 之外的重启不会重新读取 whitelist 文件。
+`refresh_nodes` 只换节点和策略组，`rules` 原样保留（见下）。
 
 **这是最会伪装成「节点坏了」的坑。** whitelist 模式下，不在表里的 host（`googleapis.com`、
 `gstatic.com`、`ipinfo.io`、任何没被手工加进去的域名）全部直连。症状是「代理明明在跑，google 就是
@@ -266,9 +280,11 @@ reload()              # 改完 config.yaml 立刻生效，不重启 core；reloa
 ## 一条命令：cli + key
 
 本 skill 要的输入只有一个：**订阅链接**。其余全是它自己算出来的——核、端口、secret、geo 库。
+另有一个可选的 **whitelist 文件**：给了它就只让表里的 host 走代理（见「两套规则集」）。
 
 ```python
 up("<订阅链接>")
+# up("<订阅链接>", whitelist="~/.proxy/whitelist.txt")   # 可选：只要表里的 host 走代理
 ```
 
 一条命令做完这些，每一步都不问你：
@@ -280,7 +296,8 @@ up("<订阅链接>")
    另一颗核占着的机器上，它自己落到 7898/9091 并说出来）；
 4. **配置**：只改写四样东西——`external-controller`、生成的 `secret`（存档复用，重新渲染不失效）、
    `allow-lan: false`、一个 `mixed-port`，并把订阅自带的 `port`/`socks-port` 关成 `0`；
-   节点、策略组、**规则列表原样透传**：路由是订阅自己的，本 skill 不另加一种说法；
+   节点、策略组、规则列表原样透传（没有 whitelist 时路由是订阅自己的）；给了 `whitelist`
+   时整块 `rules:` 换成白名单规则；
 5. **起核**：先 `mihomo -t` 验（配置错在启动前报出来），再 detached 起，pid 落 `core.pid`；
    就绪的判据是**控制器答话**，不是端口开着；
 6. **记住**：controller + secret 写进 `$PROXY_HOME/mihomo.json`，之后 `core_status()` 不用问人。
@@ -373,12 +390,12 @@ exit note         icanhazip.com follows a different rule, so that address says n
 | `rm(value)` | 删规则 |
 | `upstream(action, name, address, kind, auth)` | 管理上游 |
 | `env()` | 打印客户端需要的 export |
-| `up(key, replace, mixed_port, controller_port)` | cli + key：没有核就装、有链接就抓订阅、挑空闲端口、渲染、验、起、记住 |
+| `up(key, replace, mixed_port, controller_port, whitelist)` | cli + key：没有核就装、有链接就抓订阅、挑空闲端口、渲染、验、起、记住；`whitelist` 触发白名单规则 |
 | `down()` | 停掉 `up` 起的那个 pid |
 | `core_install(version, source)` | 把 mihomo（和 geo 数据库）放进 `$PROXY_HOME/core/` |
 | `core_subscribe(url, source)` | 抓订阅，落到 `$PROXY_HOME/core/subscription.yaml` |
-| `core_render(mixed_port, controller_port)` | 渲染 `config.yaml`，显示 controller / secret / mixed port |
-| `core_start()` / `core_stop()` / `core_state()` | 起核（detached，pid 落在 `core.pid`）/ 只停它 / 报告现状 |
+| `core_render(mixed_port, controller_port, whitelist)` | 渲染 `config.yaml`，显示 controller / secret / mixed port；`whitelist` 文件替换订阅规则 |
+| `core_start(..., whitelist)` / `core_stop()` / `core_state()` | 起核（detached，pid 落在 `core.pid`）/ 只停它 / 报告现状；给 `whitelist` 时先按它渲染 |
 | `core_status()` | 控制器在哪、能不能答、模式与端口 |
 | `groups()` / `nodes(group)` | 策略组与候选节点 |
 | `use_node(group, node)` | 换节点，并读回确认 |

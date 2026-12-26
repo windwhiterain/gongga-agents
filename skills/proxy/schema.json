@@ -12,6 +12,9 @@
         },
         "controller_port": {
           "type": "integer"
+        },
+        "whitelist": {
+          "type": "string"
         }
       },
       "harness_control": true,
@@ -139,6 +142,9 @@
         },
         "controller_port": {
           "type": "integer"
+        },
+        "whitelist": {
+          "type": "string"
         }
       },
       "harness_control": true,
@@ -153,7 +159,10 @@
         "controller_port": {
           "type": "integer"
         },
-        "core": {}
+        "core": {},
+        "whitelist": {
+          "type": "string"
+        }
       },
       "harness_control": true,
       "unescape": "/message"

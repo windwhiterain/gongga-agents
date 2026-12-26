@@ -839,7 +839,7 @@ def run_core(argv):
     return module.run(argv)
 
 
-def up(key=None, replace=False, mixed_port=None, controller_port=None):
+def up(key=None, replace=False, mixed_port=None, controller_port=None, whitelist=None):
     """Install the core if needed, take a subscription link, and start it.
 
     The core's own half owns that process, so this hands it the same fields by
@@ -848,7 +848,7 @@ def up(key=None, replace=False, mixed_port=None, controller_port=None):
     core = load_sibling("corectl")
     return load_sibling("mihomo").funnel(
         lambda: core.up(key=key, replace=replace, mixed_port=mixed_port,
-                        controller_port=controller_port)
+                        controller_port=controller_port, whitelist=whitelist)
     )
 
 
@@ -976,6 +976,7 @@ def main(argv):
     sub = parser.add_subparsers(dest="cmd")
     p = sub.add_parser("up", help="install the core if needed, take a subscription link, and start it")
     p.add_argument("key", nargs="?")
+    p.add_argument("--whitelist", default=None, help="route only these hosts; everything else direct")
     sub.add_parser("down", help="stop the core this tool started")
     sub.add_parser("serve", help="run the proxy in the foreground")
     sub.add_parser("start", help="run the proxy detached and record its pid")
@@ -1005,7 +1006,7 @@ def main(argv):
         return 0
 
     if args.cmd == "up":
-        return up(args.key)
+        return up(args.key, whitelist=args.whitelist)
     if args.cmd == "down":
         return down()
     if args.cmd == "serve":

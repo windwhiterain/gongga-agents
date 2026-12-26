@@ -21,9 +21,10 @@ Three decisions worth stating:
     saved controller address.
   * `stop` signals a pid only after that pid is proved to be the core: a recycled pid
     belongs to someone else, and killing it would take an unrelated process with it.
-  * Routing is the configuration's own: the rule list that came with the subscription is
-    passed through untouched. This tool does not add a second way to say where a host
-    should go -- the standard Clash rule list is the one opinion, and `mihomo` executes it.
+  * The vendor's rules are passed through untouched in `rule` routing. A whitelist
+    *replaces* them -- rules are first-match wins, so a whitelist added alongside a
+    vendor catch-all would never be reached. Its entries route through the group the
+    vendor's own `MATCH` rule names, and its own `MATCH,DIRECT` sends the rest direct.
 """
 
 import gzip
@@ -74,6 +75,8 @@ RELEASE_ASSETS = {
 }
 
 TOP_LEVEL = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):")
+MATCH_RULE = re.compile(r"^[ \t]*-[ \t]*MATCH,[ \t]*(.+?)[ \t]*$")
+IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
 
 class CoreError(mihomo.CoreError):
@@ -154,25 +157,122 @@ def fetch_subscription(url):
     return validate_subscription(body.decode("utf-8", "replace").replace("\r\n", "\n"))
 
 
+def catch_all_group(subscription_text):
+    """The group the vendor's own catch-all rule targets, so a whitelist lands where the
+    vendor meant traffic to go.
+
+    # Invariant
+
+    The group is read from the subscription's last `MATCH,<group>` line; a whitelist
+    never invents a group name, because policy groups belong to the subscription.
+    """
+    target = None
+    for line in subscription_text.split("\n"):
+        matched = MATCH_RULE.match(line)
+        if matched:
+            value = matched.group(1).strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            target = value
+    return target
+
+
+def normalize_host(raw):
+    """Reduce what a person writes to what a rule needs: no scheme, no path, no wildcard.
+
+    # Invariant
+
+    A CIDR mask is not a path: `10.0.0.0/8` keeps its `/8`, or the entry would silently
+    become a single address. A comment starts at `#`; the value is lowercased.
+    """
+    value = raw.strip().lower().split("#", 1)[0].strip()
+    for prefix in ("http://", "https://", "socks5://"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+            break
+    value = value.lstrip("*.")
+    head, separator, mask = value.partition("/")
+    if separator and IPV4.fullmatch(head) and mask.isdigit():
+        return value
+    return head
+
+
+def read_whitelist(path):
+    """The hosts one file lists, normalized and deduplicated in file order.
+
+    # Contract
+
+    A missing file is refused rather than read as an empty whitelist: an empty
+    whitelist would silently send every host direct. Blank lines and comments are
+    ignored; repeating an entry does not repeat its rule.
+    """
+    path = os.path.expanduser(path)
+    if not os.path.exists(path):
+        raise CoreError("no whitelist at %s" % path)
+    entries = []
+    for line in read_text(path).splitlines():
+        value = normalize_host(line)
+        if value and value not in entries:
+            entries.append(value)
+    return entries
+
+
+def whitelist_rules(entries, target_group):
+    """One rule per entry, then everything else direct.
+
+    # Invariant
+
+    Rules are first match wins: the listed hosts reach the subscription's own
+    catch-all group, and the final `MATCH,DIRECT` routes every host not listed.
+    An IPv4 address uses a `/32` host rule, an IPv4 CIDR keeps its mask, and any
+    other entry is a domain suffix.
+    """
+    rules = []
+    for entry in entries:
+        if IPV4.fullmatch(entry):
+            rules.append("  - IP-CIDR,%s/32,%s,no-resolve" % (entry, target_group))
+        elif "/" in entry:
+            rules.append("  - IP-CIDR,%s,%s,no-resolve" % (entry, target_group))
+        else:
+            rules.append("  - DOMAIN-SUFFIX,%s,%s" % (entry, target_group))
+    rules.append("  - MATCH,DIRECT")
+    return rules
+
+
 # --- configuration --------------------------------------------------------------
 
 
-def assemble(subscription_text, controller_port, secret, mixed_port):
+def assemble(subscription_text, controller_port, secret, mixed_port, whitelist=None):
     """Rewrite the settings this tool owns, and pass everything else through untouched.
 
     What is rewritten is exactly what a running core cannot work without: a controller
-    endpoint, a secret for it, one mixed port, and no LAN exposure. The node catalog, the
-    policy groups and -- above all -- the rule list are the subscription's.
+    endpoint, a secret for it, one mixed port, and no LAN exposure. The node catalog,
+    the policy groups and -- unless `whitelist` is given -- the rule list are the
+    subscription's.
+
+    # Invariant
+
+    A whitelist replaces the whole `rules:` block. Rules are first-match wins, so
+    keeping the vendor's rules beside a whitelist would make the whitelist unreachable.
     """
     text = subscription_text.replace("\r\n", "\n")
     lines = text.split("\n")
     output = []
     written = set()
+    skip = False
 
     for line in lines:
         top = TOP_LEVEL.match(line)
+        if skip:
+            if top:
+                skip = False
+            else:
+                continue
         if top:
             key = top.group(1)
+            if whitelist is not None and key == "rules":
+                skip = True
+                continue
             if key == "external-controller":
                 output.append("external-controller: 127.0.0.1:%d" % controller_port)
                 written.add(key)
@@ -209,6 +309,9 @@ def assemble(subscription_text, controller_port, secret, mixed_port):
         output.append("allow-lan: false")
     if "mixed-port" not in written:
         output.append("mixed-port: %d" % mixed_port)
+    if whitelist is not None:
+        output.append("rules:")
+        output.extend(whitelist)
     output.append("")
     return "\n".join(output)
 
@@ -226,17 +329,33 @@ def subscription_is_newer():
     return os.path.getmtime(SUBSCRIPTION_PATH) > os.path.getmtime(CONFIG_PATH)
 
 
-def render(subscription_text, controller_port, mixed_port):
-    """Write the configuration the core will be started from, and say what went in."""
+def render(subscription_text, controller_port, mixed_port, whitelist_path=None):
+    """Write the configuration the core will be started from, and say what went in.
+
+    # Contract
+
+    `whitelist_path` is a hosts file: one host or IPv4 CIDR per line, `#` comments.
+    When it is given, its rules replace the subscription's rules and route through
+    the group the subscription's own `MATCH` rule names; otherwise the subscription's
+    rules are kept. Without a `MATCH` rule in the subscription a whitelist has no
+    target group and is refused.
+    """
     secret = secret_for_core()
-    configuration = assemble(subscription_text, controller_port, secret, mixed_port)
+    whitelist = None
+    if whitelist_path:
+        entries = read_whitelist(whitelist_path)
+        target = catch_all_group(subscription_text)
+        if not target:
+            raise CoreError("the subscription has no MATCH rule, so a whitelist has no group to route through")
+        whitelist = whitelist_rules(entries, target)
+    configuration = assemble(subscription_text, controller_port, secret, mixed_port, whitelist)
     write_private(CONFIG_PATH, configuration)
     return {
         "path": CONFIG_PATH,
         "controller": "127.0.0.1:%d" % controller_port,
         "secret": secret,
         "mixed_port": mixed_port,
-        "rules": "the configuration's own",
+        "rules": "vendor" if whitelist is None else "%d whitelist rules" % (len(whitelist) - 1),
     }
 
 
@@ -589,15 +708,17 @@ def subscribe(url=None, source=None):
     return 0
 
 
-def render_config(mixed_port=None, controller_port=None):
+def render_config(mixed_port=None, controller_port=None, whitelist=None):
     mixed_port = DEFAULT_MIXED_PORT if mixed_port is None else mixed_port
     controller_port = DEFAULT_CONTROLLER_PORT if controller_port is None else controller_port
     if not os.path.exists(SUBSCRIPTION_PATH):
+        if whitelist is not None:
+            raise CoreError("no subscription at %s; a whitelist renders from one" % SUBSCRIPTION_PATH)
         if os.path.exists(CONFIG_PATH):
             out("configuration     %s (no subscription to render from; kept)" % CONFIG_PATH)
             return 0
         raise CoreError("no subscription at %s; subscribe to one first" % SUBSCRIPTION_PATH)
-    result = render(read_text(SUBSCRIPTION_PATH), controller_port, mixed_port)
+    result = render(read_text(SUBSCRIPTION_PATH), controller_port, mixed_port, whitelist)
     out("configuration     %s" % result["path"])
     out("controller        %s" % result["controller"])
     out("secret            set (kept in %s)" % SECRET_PATH)
@@ -606,7 +727,7 @@ def render_config(mixed_port=None, controller_port=None):
     return 0
 
 
-def start(mixed_port=None, controller_port=None, core=None):
+def start(mixed_port=None, controller_port=None, core=None, whitelist=None):
     mixed_port = DEFAULT_MIXED_PORT if mixed_port is None else mixed_port
     controller_port = DEFAULT_CONTROLLER_PORT if controller_port is None else controller_port
     pid = running_pid()
@@ -618,8 +739,10 @@ def start(mixed_port=None, controller_port=None, core=None):
         return 0
 
     binary = find_binary(core)
-    if os.path.exists(SUBSCRIPTION_PATH) and subscription_is_newer():
-        result = render(read_text(SUBSCRIPTION_PATH), controller_port, mixed_port)
+    if whitelist is not None and not os.path.exists(SUBSCRIPTION_PATH):
+        raise CoreError("no subscription at %s; a whitelist renders from one" % SUBSCRIPTION_PATH)
+    if os.path.exists(SUBSCRIPTION_PATH) and (subscription_is_newer() or whitelist is not None):
+        result = render(read_text(SUBSCRIPTION_PATH), controller_port, mixed_port, whitelist)
     elif os.path.exists(CONFIG_PATH):
         secret = secret_for_core()
         result = {"path": CONFIG_PATH, "controller": "127.0.0.1:%d" % controller_port,
@@ -694,7 +817,7 @@ def core_answering_elsewhere():
     return discovered
 
 
-def up(key=None, replace=False, mixed_port=None, controller_port=None):
+def up(key=None, replace=False, mixed_port=None, controller_port=None, whitelist=None):
     mixed_port = DEFAULT_MIXED_PORT if mixed_port is None else mixed_port
     controller_port = DEFAULT_CONTROLLER_PORT if controller_port is None else controller_port
     """`cli + key`: everything else is derived -- the core, its ports, its secret."""
@@ -727,10 +850,12 @@ def up(key=None, replace=False, mixed_port=None, controller_port=None):
     mixed_port = free_port(mixed_port)
     controller_port = free_port(controller_port)
     if text is None:
+        if whitelist is not None:
+            raise CoreError("no subscription at %s; a whitelist renders from one" % SUBSCRIPTION_PATH)
         result = {"path": CONFIG_PATH, "controller": "127.0.0.1:%d" % controller_port,
                   "secret": secret_for_core(), "mixed_port": None, "rules": "as configured"}
     else:
-        result = render(text, controller_port, mixed_port)
+        result = render(text, controller_port, mixed_port, whitelist)
     ensure_geo_database()
     verify(binary, result["path"])
 
@@ -777,6 +902,7 @@ def main(argv):
                    help="start this tool's own core even when another one already answers")
     p.add_argument("--mixed-port", type=int, default=DEFAULT_MIXED_PORT)
     p.add_argument("--controller-port", type=int, default=DEFAULT_CONTROLLER_PORT)
+    p.add_argument("--whitelist", default=None, help="route only these hosts; everything else direct")
 
     sub.add_parser("down", help="stop the core this tool started")
 
@@ -787,6 +913,7 @@ def main(argv):
     p = sub.add_parser("render", help="write the configuration the core starts from")
     p.add_argument("--mixed-port", type=int, default=DEFAULT_MIXED_PORT)
     p.add_argument("--controller-port", type=int, default=DEFAULT_CONTROLLER_PORT)
+    p.add_argument("--whitelist", default=None, help="route only these hosts; everything else direct")
 
     p = sub.add_parser("install", help="place the core binary under this skill")
     p.add_argument("--version", default=None)
@@ -795,6 +922,7 @@ def main(argv):
     p = sub.add_parser("start", help="render if needed, verify, and start the core detached")
     p.add_argument("--mixed-port", type=int, default=DEFAULT_MIXED_PORT)
     p.add_argument("--controller-port", type=int, default=DEFAULT_CONTROLLER_PORT)
+    p.add_argument("--whitelist", default=None, help="route only these hosts; everything else direct")
     p.add_argument("--core", default=None, help="path to the core binary")
 
     sub.add_parser("stop", help="stop the core this tool started")
@@ -806,17 +934,20 @@ def main(argv):
         return 0
     if args.cmd == "up":
         return up(key=args.key, replace=args.replace,
-                  mixed_port=args.mixed_port, controller_port=args.controller_port)
+                  mixed_port=args.mixed_port, controller_port=args.controller_port,
+                  whitelist=args.whitelist)
     if args.cmd in ("down", "stop"):
         return stop()
     if args.cmd == "subscribe":
         return subscribe(url=args.url, source=args.from_path)
     if args.cmd == "render":
-        return render_config(mixed_port=args.mixed_port, controller_port=args.controller_port)
+        return render_config(mixed_port=args.mixed_port, controller_port=args.controller_port,
+                             whitelist=args.whitelist)
     if args.cmd == "install":
         return install(version=args.version, source=args.from_path)
     if args.cmd == "start":
-        return start(mixed_port=args.mixed_port, controller_port=args.controller_port, core=args.core)
+        return start(mixed_port=args.mixed_port, controller_port=args.controller_port,
+                     core=args.core, whitelist=args.whitelist)
     return status()
 
 
