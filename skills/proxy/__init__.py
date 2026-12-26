@@ -157,6 +157,45 @@ def core_start(mixed_port: int | None = None, controller_port: int | None = None
     )
 
 
+def whitelist_add(host, apply: bool = True):
+    """Add a host to the local whitelist file, and by default apply it to the core.
+
+    `host` may be a domain, IPv4 address or IPv4 CIDR; an entry already present is
+    left untouched. `apply` re-renders the configuration from the saved subscription,
+    validates it with `mihomo -t`, and reloads a running core.
+    """
+    def run():
+        added = corectl.add_whitelist_entry(host)
+        value = corectl.normalize_host(host)
+        corectl.out("whitelist         %s" % ("added %s" % value if added else "%s already listed" % value))
+        if apply:
+            result = corectl.apply_whitelist()
+            corectl.out("configuration     %s" % result["path"])
+            corectl.out("rules             %s" % result["rules"])
+            corectl.out("reloaded          %s" % ("yes" if result.get("reloaded") else "no running core"))
+        return 0
+    return _funnel(run)
+
+
+def whitelist_remove(host, apply: bool = True):
+    """Remove a host from the local whitelist file, and by default apply the change.
+
+    `host` is normalized the same way `whitelist_add` normalizes it; the comment and
+    order of every remaining entry are kept.
+    """
+    def run():
+        removed = corectl.remove_whitelist_entry(host)
+        value = corectl.normalize_host(host)
+        corectl.out("whitelist         %s" % ("removed %s" % value if removed else "%s was not listed" % value))
+        if apply:
+            result = corectl.apply_whitelist()
+            corectl.out("configuration     %s" % result["path"])
+            corectl.out("rules             %s" % result["rules"])
+            corectl.out("reloaded          %s" % ("yes" if result.get("reloaded") else "no running core"))
+        return 0
+    return _funnel(run)
+
+
 def core_stop():
     """Stop the core this tool started, and nothing else."""
     return _funnel(corectl.stop)

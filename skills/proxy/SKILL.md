@@ -207,6 +207,10 @@ core_render()                                   # 不给 whitelist：回到订�
 reload()
 ```
 
+`whitelist` 文件约定放在 `~/.proxy/whitelist.txt`。`whitelist_add(host)` / `whitelist_remove(host)`
+直接维护它，并在 `apply=true`（默认）时重渲染配置、`mihomo -t` 验过再 reload 运行中的 core；
+`core_render(whitelist=FILE)` 只是显式重渲染一次。
+
 `core_start(whitelist=FILE)` 在启动前按同一份文件渲染，`up(key, whitelist=FILE)` 在首次
 安装/启动时用；只改 `config.yaml` 或显式 `reload()` 之外的重启不会重新读取 whitelist 文件。
 `refresh_nodes` 只换节点和策略组，`rules` 原样保留（见下）。
@@ -396,6 +400,7 @@ exit note         icanhazip.com follows a different rule, so that address says n
 | `core_subscribe(url, source)` | 抓订阅，落到 `$PROXY_HOME/core/subscription.yaml` |
 | `core_render(mixed_port, controller_port, whitelist)` | 渲染 `config.yaml`，显示 controller / secret / mixed port；`whitelist` 文件替换订阅规则 |
 | `core_start(..., whitelist)` / `core_stop()` / `core_state()` | 起核（detached，pid 落在 `core.pid`）/ 只停它 / 报告现状；给 `whitelist` 时先按它渲染 |
+| `whitelist_add(host, apply)` / `whitelist_remove(host, apply)` | 增删 `$PROXY_HOME/whitelist.txt` 的条目，`apply` 默认重渲染、验证并 reload |
 | `core_status()` | 控制器在哪、能不能答、模式与端口 |
 | `groups()` / `nodes(group)` | 策略组与候选节点 |
 | `use_node(group, node)` | 换节点，并读回确认 |

@@ -53,6 +53,7 @@ LOG_PATH = os.path.join(CORE_DIR, "core.log")
 PID_PATH = os.path.join(CORE_DIR, "core.pid")
 STAMP_PATH = os.path.join(CORE_DIR, "version.txt")
 GEO_DATABASE_PATH = os.path.join(CORE_DIR, "geoip.metadb")
+WHITELIST_PATH = os.path.join(PROXY_DIR, "whitelist.txt")
 
 BINARY_NAME = "mihomo.exe" if os.name == "nt" else "mihomo"
 DEFAULT_MIXED_PORT = 7897
@@ -237,6 +238,155 @@ def whitelist_rules(entries, target_group):
             rules.append("  - DOMAIN-SUFFIX,%s,%s" % (entry, target_group))
     rules.append("  - MATCH,DIRECT")
     return rules
+
+
+def whitelist_entries(path=None):
+    """Every normalized host in a whitelist file, in first-seen order.
+
+    # Contract
+
+    A missing file is the empty whitelist for management calls; rendering still
+    refuses a missing file through `read_whitelist` / `render`.
+    """
+    path = os.path.expanduser(path or WHITELIST_PATH)
+    if not os.path.exists(path):
+        return []
+    entries = []
+    for line in read_text(path).splitlines():
+        value = normalize_host(line)
+        if value and value not in entries:
+            entries.append(value)
+    return entries
+
+
+def whitelist_contains(host, path=None):
+    """Whether `host` is already listed, compared in normalized form."""
+    value = normalize_host(host)
+    if not value:
+        return False
+    return value in whitelist_entries(path)
+
+
+def add_whitelist_entry(host, path=None):
+    """Add one normalized host to the whitelist file.
+
+    # Contract
+
+    Returns True only when the file gained a host; an entry already present is left
+    alone, including its original spelling and position. Comments are preserved
+    because they are the machine operator's own notes.
+    """
+    value = normalize_host(host)
+    if not value:
+        raise CoreError("a whitelist entry needs a host")
+    path = os.path.expanduser(path or WHITELIST_PATH)
+    if value in whitelist_entries(path):
+        return False
+    try:
+        text = read_text(path)
+    except OSError:
+        text = ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    write_private(path, text + value + "\n")
+    return True
+
+
+def remove_whitelist_entry(host, path=None):
+    """Remove every line whose normalized value is `host`.
+
+    # Contract
+
+    Returns True only when a line was removed; comments and the other entries keep
+    their original order.
+    """
+    value = normalize_host(host)
+    if not value:
+        raise CoreError("a whitelist entry needs a host")
+    path = os.path.expanduser(path or WHITELIST_PATH)
+    if not os.path.exists(path):
+        return False
+    lines = read_text(path).splitlines()
+    kept = [line for line in lines if normalize_host(line) != value]
+    if len(kept) == len(lines):
+        return False
+    text = "\n".join(kept)
+    write_private(path, text + ("\n" if text else ""))
+    return True
+
+
+def whitelist_is_active(path=None):
+    """Whether the current configuration's rule tail sends unlisted hosts direct.
+
+    # Invariant
+
+    A whitelist is active exactly when its rendered rule tail ends in `MATCH,DIRECT`.
+    Auto-learning refuses to change routing on a machine whose configuration still
+    carries vendor rules.
+    """
+    path = os.path.expanduser(path or WHITELIST_PATH)
+    if not os.path.exists(path) or not os.path.exists(CONFIG_PATH):
+        return False
+    return any(
+        line.strip() == "- MATCH,DIRECT" for line in read_text(CONFIG_PATH).splitlines()
+    )
+
+
+def _config_port(key, default):
+    if not os.path.exists(CONFIG_PATH):
+        return default
+    pattern = re.compile(r"^%s:\s*(\d+)\s*$" % re.escape(key), re.M)
+    match = pattern.search(read_text(CONFIG_PATH))
+    return int(match.group(1)) if match else default
+
+
+def _config_controller_port(default):
+    if not os.path.exists(CONFIG_PATH):
+        return default
+    match = re.search(
+        r"^external-controller:\s*(?:127\.0\.0\.1|localhost):(\d+)\s*$",
+        read_text(CONFIG_PATH),
+        re.M,
+    )
+    return int(match.group(1)) if match else default
+
+
+def apply_whitelist(path=None):
+    """Render the whitelist configuration, verify it, and reload the running core.
+
+    # Contract
+
+    A configuration the core refuses is rolled back to the previous file: a bad
+    whitelist entry must not leave a machine that cannot start next time. The
+    running core is reloaded only after `mihomo -t` accepts the rendered file.
+    """
+    path = os.path.expanduser(path or WHITELIST_PATH)
+    if not os.path.exists(SUBSCRIPTION_PATH):
+        raise CoreError(
+            "no subscription at %s; a whitelist renders from one" % SUBSCRIPTION_PATH
+        )
+    mixed_port = _config_port("mixed-port", DEFAULT_MIXED_PORT)
+    controller_port = _config_controller_port(DEFAULT_CONTROLLER_PORT)
+    previous = read_text(CONFIG_PATH) if os.path.exists(CONFIG_PATH) else None
+    result = render(read_text(SUBSCRIPTION_PATH), controller_port, mixed_port, path)
+    try:
+        verify(find_binary(None), CONFIG_PATH)
+        discovered = mihomo.discover(None, None)
+        if discovered:
+            mihomo.connect_from(discovered).reload(CONFIG_PATH)
+            result["reloaded"] = True
+        else:
+            result["reloaded"] = False
+    except Exception:
+        if previous is None:
+            try:
+                os.remove(CONFIG_PATH)
+            except OSError:
+                pass
+        else:
+            write_private(CONFIG_PATH, previous)
+        raise
+    return result
 
 
 # --- configuration --------------------------------------------------------------

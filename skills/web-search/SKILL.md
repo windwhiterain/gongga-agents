@@ -50,6 +50,16 @@ local_fetch("https://api.example.com/v1/x", headers={"authorization": "Bearer �
 
 `headers` 原样送出：页面要的 cookie 或 token 由调用方给，这个函数不从别处读任何凭据。代理走这台机器的 `HTTP_PROXY` / `HTTPS_PROXY`（与这里其它工具一致），`NO_PROXY` 里列的（`localhost`、`127.0.0.1` 等）直连。
 
+### 自动加入白名单（`local_fetch`）
+
+当本机代理处于 whitelist 模式（`~/.proxy/core/config.yaml` 的规则尾是 `MATCH,DIRECT`），并且请求在**未列入** `~/.proxy/whitelist.txt` 的主机上遇到连接/DNS/TLS 失败或 HTTP 403/451/503 时，`local_fetch` 会：
+
+1. 把该公用主机规范化后加入 `~/.proxy/whitelist.txt`；
+2. 让 `proxy` skill 重新渲染配置、`mihomo -t` 校验并 reload；
+3. 重试同一请求。
+
+重试拿到页面就把条目留在白名单；重试仍失败就撤回条目并恢复配置，最后仍报告原来的错误。`localhost`/内网地址与 IPv6 不参与自动学习；没有启用 whitelist 模式、没有安装 `proxy` skill 或没有 `~/.proxy/whitelist.txt` 时不会改动任何配置。拦截类失败（Cloudflare、UA、空正文等）即使重试 proxy 仍失败时会保留原错误，改用 `browser` skill。
+
 ## 什么时候该用
 
 - **答案会过期的问题**：版本号、发布日期、API 现状、价格、谁在任、库是否还维护。

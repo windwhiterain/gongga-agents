@@ -16,14 +16,17 @@ blocks become the answer.
 import codecs
 import gzip
 import html
+import ipaddress
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import textwrap
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 
 #: What this machine says it is when it asks a page for its bytes.
@@ -224,27 +227,118 @@ def _markdown(markup):
     return done.stdout.decode("utf-8", "replace").strip()
 
 
-def local_fetch(url: str, headers=None):
-    """One page fetched by this machine, titled when the page states a title.
+def _local_failure(message, retryable=False):
+    """A local fetch refusal, marked when the failure is worth a proxy probe.
+
+    # Invariant
+
+    Only failures that can be caused by the machine's route are marked retryable:
+    connection/DNS/TLS errors and the HTTP codes a network block commonly returns.
+    The message stays a `RuntimeError`, so callers see the same error sentence.
+    """
+    error = RuntimeError(message)
+    setattr(error, "proxy_retryable", retryable)
+    return error
+
+
+def _proxy_corectl():
+    """Load the sibling proxy skill's quiet whitelist functions, or None when absent.
 
     # Contract
 
-    The request leaves from the machine the skill runs on, so `url` may be one
-    only that machine reaches: a port it serves, an intranet host, an address
-    behind this machine's own proxy. `fetch` cannot serve those, because its
-    fetcher runs on the provider's side. `headers` are sent as given -- a cookie
-    or an authorization a page needs is the caller's to state, and none is read
-    from anywhere else.
-
-    The body is the page as markdown, converted by `read.py` beside this file, whose
-    own header declares the one package it needs -- so a reader of this skill never
-    waits on what another skill installed. A list keeps its nesting, a code block its
-    fence, a table its shape and an image its alt text. A page that fills itself in
-    with script comes out as the shell it was sent as; for those, and for pages
-    behind a login, the `browser` skill reads the rendered page instead.
+    `local_fetch` uses only the corectl module's non-printing functions; the skill's
+    public commands print as their own answer, which must not leak into this one.
     """
-    if not url.strip():
-        raise ValueError("local_fetch needs a url")
+    here = os.path.dirname(os.path.realpath(__file__))
+    proxy_dir = os.path.join(os.path.dirname(here), "proxy")
+    path = os.path.join(proxy_dir, "corectl.py")
+    if not os.path.isfile(path):
+        return None
+    import importlib.util
+    if proxy_dir not in sys.path:
+        sys.path.insert(0, proxy_dir)
+    spec = importlib.util.spec_from_file_location("gongga_proxy_corectl", path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _public_host(url):
+    """The host of a page URL when it is eligible for proxy learning.
+
+    # Invariant
+
+    Loopback and private addresses never enter the whitelist: a failed request to a
+    service on this machine or its LAN is not a reason to send it through a node.
+    IPv6 is skipped because whitelist rules spell only domain suffixes and IPv4.
+    """
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").strip().lower()
+    except ValueError:
+        return ""
+    if not host or host == "localhost" or host.endswith(".localhost") or ":" in host:
+        return ""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if address.is_loopback or address.is_private or address.is_link_local:
+        return ""
+    return host
+
+
+def _learn_and_retry(url, headers, original):
+    """Retry one failed local page through the proxy after learning its host.
+
+    # Contract
+
+    A host is added only when the current configuration is in whitelist mode and the
+    host is not already listed. The new rule is rolled back unless the retry returns
+    a page, so a site that fails both ways never grows the whitelist. Any failure in
+    the learning path leaves the original refusal to be reported.
+    """
+    host = _public_host(url)
+    if not host:
+        raise original
+    corectl = _proxy_corectl()
+    if corectl is None:
+        raise original
+    try:
+        active = corectl.whitelist_is_active()
+        listed = active and corectl.whitelist_contains(host)
+    except Exception:
+        raise original
+    if not active or listed:
+        raise original
+    try:
+        added = corectl.add_whitelist_entry(host)
+    except Exception:
+        raise original
+    if not added:
+        raise original
+    try:
+        corectl.apply_whitelist()
+    except Exception:
+        try:
+            corectl.remove_whitelist_entry(host)
+        except Exception:
+            pass
+        raise original
+    try:
+        return _local_fetch_once(url, headers)
+    except Exception:
+        try:
+            corectl.remove_whitelist_entry(host)
+            corectl.apply_whitelist()
+        except Exception:
+            pass
+        raise original
+
+
+def _local_fetch_once(url, headers):
+    """One page requested from this machine; no whitelist learning here."""
     sent = {
         "user-agent": AGENT,
         "accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
@@ -262,9 +356,12 @@ def local_fetch(url: str, headers=None):
             encoding = {name.strip().lower() for name in (answer.headers.get("content-encoding") or "").split(",") if name.strip()}
     except urllib.error.HTTPError as refused:
         detail = refused.read().decode("utf-8", "replace").strip()
-        raise RuntimeError(f"HTTP {refused.code} from {url}" + (f"\n{detail[:800]}" if detail else "")) from None
+        raise _local_failure(
+            f"HTTP {refused.code} from {url}" + (f"\n{detail[:800]}" if detail else ""),
+            retryable=refused.code in (403, 451, 503),
+        ) from None
     except urllib.error.URLError as failed:
-        raise RuntimeError(f"request to {url} failed: {failed.reason}") from None
+        raise _local_failure(f"request to {url} failed: {failed.reason}", retryable=True) from None
     if encoding & {"gzip", "x-gzip"}:
         raw = gzip.decompress(raw)
     text = raw.decode(_charset(stated, raw), "replace")
@@ -277,6 +374,39 @@ def local_fetch(url: str, headers=None):
     if not body:
         raise RuntimeError("the page returned no content for this URL")
     return f"{title}\n\n{body}" if title else body
+
+
+def local_fetch(url: str, headers=None):
+    """One page fetched by this machine, titled when the page states a title.
+
+    # Contract
+
+    The request leaves from the machine the skill runs on, so `url` may be one
+    only that machine reaches: a port it serves, an intranet host, an address
+    behind this machine's own proxy. `fetch` cannot serve those, because its
+    fetcher runs on the provider's side. `headers` are sent as given -- a cookie
+    or an authorization a page needs is the caller's to state, and none is read
+    from anywhere else.
+
+    When a network-class failure occurs on a host not in the active whitelist, the
+    host is tried through the proxy and added to `~/.proxy/whitelist.txt` only if
+    the retry returns the page; the entry is rolled back otherwise.
+
+    The body is the page as markdown, converted by `read.py` beside this file, whose
+    own header declares the one package it needs -- so a reader of this skill never
+    waits on what another skill installed. A list keeps its nesting, a code block its
+    fence, a table its shape and an image its alt text. A page that fills itself in
+    with script comes out as the shell it was sent as; for those, and for pages
+    behind a login, the `browser` skill reads the rendered page instead.
+    """
+    if not url.strip():
+        raise ValueError("local_fetch needs a url")
+    try:
+        return _local_fetch_once(url, headers)
+    except RuntimeError as failed:
+        if not getattr(failed, "proxy_retryable", False):
+            raise
+        return _learn_and_retry(url, headers, failed)
 
 
 def _agentic_post(body):

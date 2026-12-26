@@ -173,6 +173,34 @@
       "harness_control": true,
       "unescape": "/message"
     },
+    "whitelist_add": {
+      "type": "object",
+      "properties": {
+        "host": {},
+        "apply": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "harness_control": true,
+      "unescape": "/message"
+    },
+    "whitelist_remove": {
+      "type": "object",
+      "properties": {
+        "host": {},
+        "apply": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "harness_control": true,
+      "unescape": "/message"
+    },
     "core_state": {
       "type": "object",
       "properties": {},
