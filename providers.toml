@@ -322,6 +322,9 @@ kind = "vendor"
 # **整条 prompt 存过才给**，首发一律 128–192——共享的头再大也不命中；只有 /anthropic 面带
 # cache_control 时是真前缀缓存（同段 8.2k 文本，改掉首条 user 消息仍读到 8192）。
 # 2026-11-05 本机实测，见 gongga 的 docs/reference/prefix-cache.md 与 docs/notes/server-anthropic.md。
+# /anthropic 面同时支持 type="video"（URL / base64 / mm_file://{file_id}），视频与真前缀缓存
+# 兼得；harness 在该面实现视频块前，视频会退化为文本说明，这是 harness 待补而非换面的理由。
+# 来源 https://platform.minimax.cn/docs/api-reference/text-anthropic-api ，2026-12-27 核对。
 api = "anthropic-messages"
 plan_kind = "token_plan"
 key_env = "MINIMAX_CN_API_KEY"
@@ -348,13 +351,13 @@ cache_ttl_tier = "隐式（唯一一档，5 分钟，命中即续期）"
   api = "openai-completions"
   base_url = "https://api.minimax.cn/v1"
   auth = "bearer"
-  note = "api.minimaxi.com 是同一服务的别名；国际站是 api.minimax.io，那边这把 key 返回 401"
+  note = "api.minimaxi.com 是同一服务的别名；国际站是 api.minimax.io，那边这把 key 返回 401。Chat Completions 也支持 video_url（URL / base64 / mm_file://{file_id}，MP4/AVI/MOV/MKV），来源 https://platform.minimax.cn/docs/api-reference/text-openai-api ，2026-12-27 核对。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
   base_url = "https://api.minimax.cn/anthropic"
   auth = "bearer"
-  note = "默认面：官方模型调用页明确标注 Anthropic 兼容为推荐路径，并说明 prompt cache 优势。来源 https://platform.minimaxi.com/docs/guides/text-generation ，2026-12-22 核对。"
+  note = "默认面：官方模型调用页明确标注 Anthropic 兼容为推荐路径，并说明 prompt cache 优势；Messages 字段也支持 type=\"video\"（URL / base64 / mm_file://{file_id}），harness 在此面实现视频块后视频与缓存兼得。来源 https://platform.minimaxi.com/docs/guides/text-generation 与 https://platform.minimax.cn/docs/api-reference/text-anthropic-api ，2026-12-22/27 核对。"
   [[route.endpoint]]
   id = "token-plan"
   api = "openai-completions"
@@ -577,7 +580,14 @@ retrieved = "2026-12-22"
 id = "kimi-coding"
 name = "Kimi 编程套餐（Moonshot coding plan）"
 kind = "vendor"
-api = "openai-responses"
+# prefer 选 openai-completions：官方文档明确 Responses API 只支持文本和图片输入、暂不支持
+# 视频输入；视频要走 Chat Completions 的 video_url（先以 purpose="video" 上传，再用
+# ms://<file-id> 引用）。模型页那句「支持 Responses API 的工具应优先使用原生 Responses 格式」
+# 只针对接入形态（避免协议转换/代理），与视频能力无关；两个面共用 base_url=https://api.kimi.com/coding/v1，
+# 5m/1h 缓存两档在 Chat Completions 和 Responses 都可选（prompt_cache_options），切面不丢缓存。
+# 来源 https://www.kimi.ai/zh-hans/academy/use-kimi-api-in-codex-and-claude-code （2026-12-03）
+# 与 https://platform.kimi.ai/docs/guide/use-kimi-vision-model ，2026-12-27 核对。
+api = "openai-completions"
 plan_kind = "coding_plan"
 key_env = "KIMI_CODING_API_KEY"
 homepage = "https://www.kimi.com/code"
@@ -604,12 +614,13 @@ cache_ttl_tiers = { "5m" = 300, "1h" = 3600 }              # 另一档能明确�
   api = "openai-responses"
   base_url = "https://api.kimi.com/coding/v1"
   auth = "bearer"
-  note = "默认面：官方模型配置页写明支持 Responses API 的工具应优先使用原生 Responses 格式。来源 https://www.kimi.com/code/docs/kimi-code/models ，2026-12-22 核对。"
+  note = "官方模型配置页写明支持 Responses API 的工具应优先使用原生 Responses 格式；但此面只支持文本和图片输入，暂不支持视频输入，视频需走 openai-completions 面。来源 https://www.kimi.com/code/docs/kimi-code/models 与 https://www.kimi.ai/zh-hans/academy/use-kimi-api-in-codex-and-claude-code ，2026-12-22/27 核对。"
   [[route.endpoint]]
   id = "openai"
   api = "openai-completions"
   base_url = "https://api.kimi.com/coding/v1"
   auth = "bearer"
+  note = "默认面：Chat Completions 的 video_url 支持视频输入，但 video_url.url 须为 ms://<file-id>（先 purpose=\"video\" 上传到 Files API），不接受公网 URL；本机 chat_video 目前发 data: base64，需改。来源 https://platform.kimi.ai/docs/guide/use-kimi-vision-model ，2026-12-27 核对。"
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
@@ -3271,14 +3282,14 @@ api = "anthropic-messages"
 key_env = "MINIMAX_CN_API_KEY"
 catalog = "https://api.minimax.cn/v1/models"
 catalog_verified = "2026-12-23 本机 M Plan 订阅 key 探到 11 个：新增 DeepSeek-Flash（MiniMax 自部署的 DeepSeek V4.1 Flash），其余为 MiniMax-M4 / M3.1-Flash / M3 / M2.7(-highspeed) / M2.5(-highspeed) / M2.1(-highspeed) / M2；OpenAI Chat 与 Anthropic Messages 最小请求均返回 200"
-note = "M Plan 与按量面同主机，靠 key 类型区分计费；官方 M Plan 快速开始明确推荐 Anthropic SDK，因此默认面改为 Anthropic。本机同一把 key 的 OpenAI 两面 2026-12-01 实测都 200。套餐说明见 minimax-cn route 的 [route.plan]。"
+note = "M Plan 与按量面同主机，靠 key 类型区分计费；官方 M Plan 快速开始明确推荐 Anthropic SDK，因此默认面改为 Anthropic；其 Messages 字段也支持 type=\"video\"，harness 实现视频块后视频与缓存兼得。本机同一把 key 的 OpenAI 两面 2026-12-01 实测都 200。套餐说明见 minimax-cn route 的 [route.plan]。"
 
   [[route.endpoint]]
   id = "anthropic"
   api = "anthropic-messages"
   base_url = "https://api.minimax.cn/anthropic"
   auth = "bearer"
-  note = "默认面：官方 M Plan 快速开始使用 Anthropic SDK，并把 Anthropic 兼容标为推荐。来源 https://platform.minimaxi.com/docs/m-plan/quickstart ，2026-12-22 核对。"
+  note = "默认面：官方 M Plan 快速开始使用 Anthropic SDK，并把 Anthropic 兼容标为推荐；Messages 字段支持 type=\"video\"（URL / base64 / mm_file://{file_id}）。来源 https://platform.minimaxi.com/docs/m-plan/quickstart 与 https://platform.minimax.cn/docs/api-reference/text-anthropic-api ，2026-12-22/27 核对。"
   [[route.endpoint]]
   id = "token-plan-responses"
   api = "openai-responses"
@@ -3289,6 +3300,7 @@ note = "M Plan 与按量面同主机，靠 key 类型区分计费；官方 M Pla
   api = "openai-completions"
   base_url = "https://api.minimax.cn/v1"
   auth = "bearer"
+  note = "Chat Completions 也支持 video_url（URL / base64 / mm_file://{file_id}），来源 https://platform.minimax.cn/docs/api-reference/text-openai-api ，2026-12-27 核对。"
 
   [[route.quota_query]]
   id = "token-plan-remains"
