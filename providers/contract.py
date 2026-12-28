@@ -315,8 +315,27 @@ def budget_ms(timeout_ms, started, headroom_ms=READER_HEADROOM_MS):
     return max(500, int(timeout_ms) - spent - headroom_ms)
 
 
-def timed_out(error) -> bool:
-    """Whether this failure is the far side not answering, so a second try can help."""
+def unanswered(error) -> bool:
+    """Whether this failure is the far side not answering, so a second try can help.
+
+    A timeout, or a link the far side dropped (reset, aborted, broken pipe): the
+    exception chain says which, never the message, which Windows prints in its own
+    language. A refusal (an HTTP status, a body that is not the payload) is an
+    answer and is not retried. 2026-12-28: opencode.ai's usage endpoint reset one
+    connection (`WinError 10054`), the reader did not retry it, and the pool called
+    the allowance unreadable -- the endpoint answered in 1.1 s a moment later.
+    """
+    cause: BaseException | None = error
+    seen: set[int] = set()
+    while cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
+        if isinstance(
+            cause,
+            (TimeoutError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError),
+        ):
+            return True
+        reason = getattr(cause, "reason", None)
+        cause = reason if isinstance(reason, BaseException) else cause.__cause__ or cause.__context__
     said = str(error).lower()
     return "timed out" in said or "timeout" in said
 
@@ -338,7 +357,7 @@ def get_json_retrying(url, key, timeout_ms, headers=None, fetch=None, attempt_ms
     try:
         return get_json(url, key, first, headers=headers, fetch=fetch)
     except BalanceError as error:
-        if not timed_out(error):
+        if not unanswered(error):
             raise
         failure = error
     left = budget_ms(timeout_ms, started)
