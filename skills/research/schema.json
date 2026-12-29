@@ -3,8 +3,7 @@
     "topics": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "due": {
       "type": "object",
@@ -14,8 +13,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "find": {
       "type": "object",
@@ -26,8 +24,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "refresh": {
       "type": "object",
@@ -38,8 +35,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "prune": {
       "type": "object",
@@ -49,8 +45,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "read": {
       "type": "object",
@@ -62,8 +57,7 @@
         "topic",
         "arxiv_id"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "expand": {
       "type": "object",
@@ -75,8 +69,7 @@
         "topic",
         "arxiv_id"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "resolve": {
       "type": "object",
@@ -87,8 +80,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "pending": {
       "type": "object",
@@ -99,8 +91,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "skip": {
       "type": "object",
@@ -114,8 +105,7 @@
         "arxiv_id",
         "why"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "move": {
       "type": "object",
@@ -131,8 +121,7 @@
         "to",
         "why"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "round": {
       "type": "object",
@@ -143,16 +132,14 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "daily": {
       "type": "object",
       "properties": {
         "papers": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "digest": {
       "type": "object",
@@ -174,8 +161,7 @@
         "method",
         "claims"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "survey": {
       "type": "object",
@@ -186,8 +172,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
@@ -197,8 +182,7 @@
       "required": [
         "topic"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

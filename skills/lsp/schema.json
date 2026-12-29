@@ -17,8 +17,7 @@
         "project",
         "language"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "close": {
       "type": "object",
@@ -37,8 +36,7 @@
         "project",
         "language"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

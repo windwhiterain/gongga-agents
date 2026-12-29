@@ -3,42 +3,36 @@
     "start": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "attach": {
       "type": "object",
       "properties": {
         "port": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "doctor": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "stop": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "close": {
       "type": "object",
       "properties": {
         "profile": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

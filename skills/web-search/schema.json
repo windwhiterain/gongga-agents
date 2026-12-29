@@ -16,8 +16,7 @@
       "required": [
         "query"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "fetch": {
       "type": "object",
@@ -29,8 +28,7 @@
       "required": [
         "url"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "local_fetch": {
       "type": "object",
@@ -43,8 +41,7 @@
       "required": [
         "url"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "agentic_search": {
       "type": "object",
@@ -56,8 +53,7 @@
       "required": [
         "query"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

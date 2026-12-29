@@ -7,8 +7,7 @@
           "type": "string"
         }
       },
-      "harness_control": true,
-      "unescape": "/message/report"
+      "harness_control": true
     },
     "claim": {
       "type": "object",
@@ -17,14 +16,12 @@
           "type": "string"
         }
       },
-      "harness_control": true,
-      "unescape": "/message/report"
+      "harness_control": true
     },
     "doctor": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "install_task": {
       "type": "object",
@@ -36,20 +33,17 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message/report"
+      "harness_control": true
     },
     "ls_task": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message/report"
+      "harness_control": true
     },
     "remove_task": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message/report"
+      "harness_control": true
     }
   }
 }

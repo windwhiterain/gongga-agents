@@ -5,8 +5,7 @@
       "properties": {
         "app": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "hops": {
       "type": "object",
@@ -26,8 +25,7 @@
       "required": [
         "dest"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "top": {
       "type": "object",
@@ -40,8 +38,7 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "probe": {
       "type": "object",
@@ -60,8 +57,7 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "cap": {
       "type": "object",
@@ -76,8 +72,7 @@
       "required": [
         "action"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "prio": {
       "type": "object",
@@ -89,8 +84,7 @@
       "required": [
         "action"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

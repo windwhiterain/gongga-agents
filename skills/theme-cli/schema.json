@@ -3,20 +3,17 @@
     "light": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "dark": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "toggle": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
@@ -25,8 +22,7 @@
           "type": "boolean"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "schedule": {
       "type": "object",
@@ -40,8 +36,7 @@
           "type": "boolean"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

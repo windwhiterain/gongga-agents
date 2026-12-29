@@ -15,8 +15,7 @@
         }
       },
       "async": true,
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "find_forgotten": {
       "type": "object",
@@ -31,8 +30,7 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

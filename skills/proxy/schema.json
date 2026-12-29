@@ -17,56 +17,47 @@
           "type": "string"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "down": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "start": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "stop": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "serve": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "rules": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "doctor": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "env": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "add": {
       "type": "object",
@@ -79,8 +70,7 @@
         "value",
         "via"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "rm": {
       "type": "object",
@@ -90,8 +80,7 @@
       "required": [
         "value"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "check": {
       "type": "object",
@@ -101,8 +90,7 @@
       "required": [
         "host"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "upstream": {
       "type": "object",
@@ -113,8 +101,7 @@
         "kind": {},
         "auth": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_install": {
       "type": "object",
@@ -122,8 +109,7 @@
         "version": {},
         "source": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_subscribe": {
       "type": "object",
@@ -131,8 +117,7 @@
         "url": {},
         "source": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_render": {
       "type": "object",
@@ -147,8 +132,7 @@
           "type": "string"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_start": {
       "type": "object",
@@ -164,14 +148,12 @@
           "type": "string"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_stop": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "whitelist_add": {
       "type": "object",
@@ -184,8 +166,7 @@
       "required": [
         "host"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "whitelist_remove": {
       "type": "object",
@@ -198,26 +179,22 @@
       "required": [
         "host"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_state": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "core_status": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "groups": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "nodes": {
       "type": "object",
@@ -227,8 +204,7 @@
       "required": [
         "group"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "use_node": {
       "type": "object",
@@ -240,8 +216,7 @@
         "group",
         "node"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "bench": {
       "type": "object",
@@ -261,24 +236,21 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "mode": {
       "type": "object",
       "properties": {
         "which": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "reload": {
       "type": "object",
       "properties": {
         "path": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "connect": {
       "type": "object",
@@ -292,8 +264,7 @@
       "required": [
         "controller"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "triage": {
       "type": "object",
@@ -301,16 +272,14 @@
         "host": {},
         "group": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "watchdog": {
       "type": "object",
       "properties": {
         "groups": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "refresh_nodes": {
       "type": "object",
@@ -319,22 +288,19 @@
           "type": "boolean"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "global_to": {
       "type": "object",
       "properties": {
         "country": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "back_to_rules": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

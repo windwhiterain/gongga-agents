@@ -3,26 +3,22 @@
     "start": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "doctor": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "windows": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "shot": {
       "type": "object",
@@ -31,8 +27,7 @@
         "scale": { "type": "number" },
         "out_path": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "drag": {
       "type": "object",
@@ -48,8 +43,7 @@
         "steps": { "type": "integer" }
       },
       "required": ["from_x", "from_y", "to_x", "to_y"],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "scroll": {
       "type": "object",
@@ -62,8 +56,7 @@
         "relative": { "type": "boolean" },
         "use_system_input": { "type": "boolean" }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "paste": {
       "type": "object",
@@ -75,8 +68,7 @@
         "use_system_input": { "type": "boolean" }
       },
       "required": ["text"],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "show": {
       "type": "object",
@@ -84,22 +76,19 @@
         "window": {}
       },
       "required": ["window"],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "show_diff": {
       "type": "object",
       "properties": {
         "window": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "capabilities": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "tree": {
       "type": "object",
@@ -112,8 +101,7 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "click": {
       "type": "object",
@@ -131,8 +119,7 @@
         "mouse_button": { "type": "string" },
         "click_count": { "type": "integer" }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "invoke": {
       "type": "object",
@@ -142,8 +129,7 @@
       "required": [
         "id"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "set_value": {
       "type": "object",
@@ -157,8 +143,7 @@
         "id",
         "text"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "type_text": {
       "type": "object",
@@ -175,8 +160,7 @@
       "required": [
         "text"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "key": {
       "type": "object",
@@ -199,8 +183,7 @@
           "type": "integer"
         }
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "focus": {
       "type": "object",
@@ -210,14 +193,12 @@
       "required": [
         "window"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "close": {
       "type": "object",
       "properties": {},
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

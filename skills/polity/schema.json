@@ -15,8 +15,7 @@
         "spec",
         "goal"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "record": {
       "type": "object",
@@ -34,8 +33,7 @@
         "body",
         "actor"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "dispatch": {
       "type": "object",
@@ -48,8 +46,7 @@
         "task",
         "plan"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
@@ -60,8 +57,7 @@
       "required": [
         "task"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }

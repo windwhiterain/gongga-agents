@@ -33,8 +33,7 @@
         "config": {},
         "preference": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "pick_config": {
       "type": "object",
@@ -66,8 +65,7 @@
       "required": [
         "tier"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "status": {
       "type": "object",
@@ -87,8 +85,7 @@
         "config": {},
         "preference": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "probe": {
       "type": "object",
@@ -104,8 +101,7 @@
         "config": {},
         "preference": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "tiers": {
       "type": "object",
@@ -116,8 +112,7 @@
         "config": {},
         "preference": {}
       },
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     },
     "mark": {
       "type": "object",
@@ -135,8 +130,7 @@
       "required": [
         "target"
       ],
-      "harness_control": true,
-      "unescape": "/message"
+      "harness_control": true
     }
   }
 }
